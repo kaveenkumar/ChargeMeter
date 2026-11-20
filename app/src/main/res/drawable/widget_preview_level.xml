@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original widget picker preview: neutral rounded tile matching the widget's real shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp" android:height="72dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+    <path android:fillColor="#00504D"
+        android:pathData="M4,4 h64 a12,12 0 0 1 12,12 v40 a12,12 0 0 1 -12,12 h-64 a12,12 0 0 1 -12,-12 v-40 a12,12 0 0 1 12,-12 z" />
+    <path android:fillColor="#4FD8D2"
+        android:pathData="M40,18 L28,38 h7 l-2.5,16 12.5,-22 h-7 z" />
+</vector>

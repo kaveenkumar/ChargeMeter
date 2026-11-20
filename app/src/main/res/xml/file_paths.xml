@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider scope for data exports. Deliberately narrow: only the single "exports"
+  subdirectory of app cache is shared, so a granted URI can never reach the database or prefs.
+-->
+<paths>
+    <cache-path name="exports" path="exports/" />
+</paths>

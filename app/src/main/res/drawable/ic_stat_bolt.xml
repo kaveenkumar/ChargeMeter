@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Original notification icon: a stylised bolt inside a rounded cell outline.
+  Notification small icons are rendered as a monochrome mask, so this is drawn as flat white
+  paths on transparency with no gradients or colour, which is the only form the system honours.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M13.2,2.2 L6.4,12.6 h3.9 l-1.5,9.2 6.8,-10.4 h-3.9 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,5.5 h2.2 v1.6 H5.6 v9.8 h0.6 v1.6 H4 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17.8,5.5 H20 v13 h-2.2 v-1.6 h0.6 V7.1 h-0.6 z" />
+</vector>

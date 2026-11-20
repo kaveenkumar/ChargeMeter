@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Placeholder shown for the instant between a widget being placed and Glance composing its real
+  content. Required by AppWidgetProviderInfo.initialLayout; Glance replaces it immediately.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/widget_background"
+    android:contentDescription="@string/app_name" />

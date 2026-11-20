@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  All user-facing text lives here so the app can be localised without touching code.
+  Plurals use <plurals> rather than string concatenation, and every positional argument is
+  explicitly indexed so translators can reorder them for their language's grammar.
+-->
+<resources>
+    <string name="app_name">ChargeMeter</string>
+    <string name="app_tagline">Battery &amp; charging analytics</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_history">History</string>
+    <string name="nav_insights">Insights</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Status labels -->
+    <string name="status_charging">Charging</string>
+    <string name="status_discharging">Discharging</string>
+    <string name="status_plugged_not_charging">Plugged in, not charging</string>
+    <string name="status_full">Full</string>
+    <string name="status_unknown">Unknown</string>
+
+    <!-- Plug types -->
+    <string name="plug_ac">AC charger</string>
+    <string name="plug_usb">USB</string>
+    <string name="plug_wireless">Wireless</string>
+    <string name="plug_dock">Dock</string>
+    <string name="plug_other">Other</string>
+    <string name="plug_unplugged">Not plugged in</string>
+
+    <!-- Health -->
+    <string name="health_good">Good</string>
+    <string name="health_overheat">Overheating</string>
+    <string name="health_dead">Dead</string>
+    <string name="health_over_voltage">Over voltage</string>
+    <string name="health_failure">Failure</string>
+    <string name="health_cold">Cold</string>
+    <string name="health_unknown">Unknown</string>
+
+    <!-- Dashboard cards -->
+    <string name="card_level">Battery level</string>
+    <string name="card_current">Current</string>
+    <string name="card_voltage">Voltage</string>
+    <string name="card_temperature">Temperature</string>
+    <string name="card_power">Power</string>
+    <string name="card_health">Health</string>
+    <string name="card_technology">Technology</string>
+    <string name="card_capacity">Capacity</string>
+    <string name="card_time_to_full">Time to %1$d%%</string>
+    <string name="card_time_to_empty">Time to empty</string>
+    <string name="card_charge_type">Source</string>
+    <string name="card_session_energy">Added this session</string>
+    <string name="card_avg_current">Average current</string>
+    <string name="card_peak_current">Peak current</string>
+
+    <string name="dashboard_live_chart_title">Current, last few minutes</string>
+    <string name="dashboard_chart_empty">Collecting samples…</string>
+    <string name="dashboard_no_current_support">This device does not report live charging current, so current, power and capacity-based estimates are unavailable. Everything else works normally.</string>
+    <string name="dashboard_monitoring_off_title">Monitoring is off</string>
+    <string name="dashboard_monitoring_off_body">Start monitoring to record charging sessions and see live current.</string>
+    <string name="dashboard_start_monitoring">Start monitoring</string>
+    <string name="dashboard_stop_monitoring">Stop monitoring</string>
+    <string name="dashboard_open_aod">Open always-on display</string>
+    <string name="dashboard_session_in_progress">Charging session in progress</string>
+    <string name="dashboard_session_since">Since %1$s</string>
+
+    <!-- Notifications -->
+    <string name="channel_ongoing_name">Monitoring status</string>
+    <string name="channel_ongoing_desc">Silent ongoing notification shown while battery monitoring is running.</string>
+    <string name="channel_charge_complete_name">Charge target reached</string>
+    <string name="channel_charge_complete_desc">Alerts when the battery reaches your target charge level.</string>
+    <string name="channel_overheat_name">Overheat warnings</string>
+    <string name="channel_overheat_desc">Alerts when battery temperature exceeds your threshold.</string>
+    <string name="channel_low_battery_name">Low battery warnings</string>
+    <string name="channel_low_battery_desc">Alerts when the battery falls below your threshold.</string>
+    <string name="channel_power_events_name">Power events</string>
+    <string name="channel_power_events_desc">Charger connected and disconnected notices, and unplug reminders.</string>
+    <string name="channel_aod_launch_name">Always-on display launch</string>
+    <string name="channel_aod_launch_desc">Silent. Used only to open the always-on display when a charger is connected, on devices that will not let the app open it directly.</string>
+
+    <string name="notification_title_format">%1$d%% · %2$s</string>
+    <string name="notification_starting_title">ChargeMeter</string>
+    <string name="notification_starting_text">Reading battery status…</string>
+    <string name="notification_no_detail">Monitoring battery</string>
+    <string name="action_stop_monitoring">Stop</string>
+
+    <string name="monitoring_start_prompt_title">Charger connected</string>
+    <string name="monitoring_start_prompt_text">Tap to start battery monitoring for this charge.</string>
+
+    <string name="alert_target_title">Battery reached %1$d%%</string>
+    <string name="alert_target_text">Unplugging around %1$d%% helps reduce long-term battery wear.</string>
+    <string name="alert_target_text_full">Battery is fully charged.</string>
+    <string name="alert_overheat_title">Battery is hot</string>
+    <string name="alert_overheat_text">Temperature is %1$s. Consider removing the case or pausing charging.</string>
+    <string name="alert_low_battery_title">Battery low</string>
+    <string name="alert_low_battery_text">%1$d%% remaining.</string>
+    <string name="alert_unplug_title">Still charging</string>
+    <string name="alert_unplug_text">Battery is at %1$d%%, above your target.</string>
+    <string name="alert_connected_title">Charger connected</string>
+    <string name="alert_disconnected_title">Charger disconnected</string>
+    <string name="alert_power_event_text">Battery at %1$d%%.</string>
+
+    <!-- History -->
+    <string name="history_title">Charging history</string>
+    <string name="history_empty_title">No sessions yet</string>
+    <string name="history_empty_body">Plug in your charger with monitoring enabled and ChargeMeter will record the session automatically.</string>
+    <string name="history_session_range">%1$d%% → %2$d%%</string>
+    <string name="history_duration">Duration</string>
+    <string name="history_energy">Energy added</string>
+    <string name="history_avg_power">Average power</string>
+    <string name="history_peak_power">Peak power</string>
+    <string name="history_max_temp">Max temperature</string>
+    <string name="history_speed">Charging speed</string>
+    <string name="history_delete">Delete session</string>
+    <string name="history_delete_confirm">This removes the session and all of its recorded samples. It cannot be undone.</string>
+    <string name="history_detail_title">Session detail</string>
+    <string name="history_chart_current">Current over time</string>
+    <string name="history_chart_level">Battery level over time</string>
+    <string name="history_chart_temp">Temperature over time</string>
+    <string name="history_no_samples">No samples were recorded for this session.</string>
+
+    <!-- Insights -->
+    <string name="insights_title">Insights</string>
+    <string name="insights_health_title">Battery health</string>
+    <string name="insights_health_body">Estimated from how much charge your battery accepts compared with its design capacity. Estimates improve with longer charging sessions.</string>
+    <string name="insights_health_value">%1$.0f%% of design capacity</string>
+    <string name="insights_health_detail">Measured %1$s of %2$s design</string>
+    <string name="insights_health_pending">Not enough data yet. ChargeMeter needs a charge spanning at least 20%% to estimate capacity.</string>
+    <string name="insights_health_needs_capacity">Set your battery\'s design capacity in Settings to enable health estimates.</string>
+    <string name="insights_drain_title">Battery drain</string>
+    <string name="insights_drain_screen_on">Screen on</string>
+    <string name="insights_drain_screen_off">Screen off</string>
+    <string name="insights_daily_title">Daily summary</string>
+    <string name="insights_cycles">%1$.2f cycles</string>
+    <string name="insights_no_data">Not enough data recorded yet.</string>
+    <string name="insights_per_app_title">Battery use by app</string>
+    <string name="insights_per_app_body">ChargeMeter can show which apps you used most, using Android\'s usage access. This is optional and off by default.</string>
+    <string name="insights_per_app_enable">Enable usage access</string>
+    <string name="insights_per_app_screen_time">%1$s screen time</string>
+    <string name="insights_per_app_caveat">Android does not expose per-app energy use to other apps, so this is foreground screen time over the last 24 hours — a proxy, not a measurement.</string>
+    <string name="insights_per_app_disable">Turn off usage access</string>
+    <string name="insights_per_app_permission_missing">Usage access has not been granted yet. Open system settings to allow it.</string>
+    <string name="insights_per_app_empty">No app usage recorded in the last 24 hours.</string>
+    <string name="insights_health_trend">Health over time</string>
+    <string name="insights_drain_body">Measured from recorded samples, split by whether the screen was on. Screen-off drain is the better indicator of background activity.</string>
+    <string name="insights_daily_cycles_total">%1$.2f equivalent full cycles recorded</string>
+
+    <!-- Always-on display -->
+    <string name="aod_title">Always-on display</string>
+    <string name="aod_charging_since">Charging for %1$s</string>
+    <string name="aod_unplugged_closing">Charger disconnected</string>
+    <string name="aod_brightness">Brightness</string>
+    <string name="aod_ring_desc_charging">Charging, %1$d percent</string>
+    <string name="aod_ring_desc_idle">Battery %1$d percent, not charging</string>
+    <string name="aod_launch_title">Charging</string>
+    <string name="aod_launch_text">Tap to open the always-on display.</string>
+
+    <!-- Widgets -->
+    <string name="widget_label_level">Battery</string>
+    <string name="widget_label_current">Current</string>
+    <string name="widget_label_power">Power</string>
+    <string name="widget_label_voltage">Voltage</string>
+    <string name="widget_label_temp">Temp</string>
+    <string name="widget_graph_waiting">Waiting for samples</string>
+    <string name="widget_desc_level">Shows the current battery percentage and charging state.</string>
+    <string name="widget_desc_current">Shows live charging or discharging current in milliamps.</string>
+    <string name="widget_desc_power">Shows live charging power in watts.</string>
+    <string name="widget_desc_voltage_temp">Shows battery voltage and temperature.</string>
+    <string name="widget_desc_graph">Shows a mini graph of recent charging current.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_monitoring">Monitoring</string>
+    <string name="settings_monitoring_enabled">Enable monitoring</string>
+    <string name="settings_monitoring_enabled_summary">Runs a foreground service to sample battery data and record sessions.</string>
+    <string name="settings_persistent_notification">Show live notification</string>
+    <string name="settings_persistent_notification_summary">Android requires a notification while monitoring runs; this controls whether it shows live readings.</string>
+    <string name="settings_charging_interval">Sampling interval while charging</string>
+    <string name="settings_idle_interval">Sampling interval while on battery</string>
+    <string name="settings_interval_value">%1$s</string>
+    <string name="settings_interval_hint">Shorter intervals give smoother graphs but use slightly more power. On battery, longer is better.</string>
+
+    <string name="settings_section_display">Display</string>
+    <string name="settings_temperature_unit">Temperature unit</string>
+    <string name="settings_temp_celsius">Celsius (°C)</string>
+    <string name="settings_temp_fahrenheit">Fahrenheit (°F)</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Use wallpaper colours</string>
+    <string name="settings_dynamic_color_summary">Material You dynamic colour. Requires Android 12 or newer.</string>
+
+    <string name="settings_section_alerts">Alerts</string>
+    <string name="settings_target_charge">Target charge level</string>
+    <string name="settings_alert_target">Alert at target level</string>
+    <string name="settings_alert_target_summary">Notifies you when the battery reaches your target so you can unplug.</string>
+    <string name="settings_overheat_threshold">Overheat threshold</string>
+    <string name="settings_alert_overheat">Overheat alert</string>
+    <string name="settings_low_battery_threshold">Low battery threshold</string>
+    <string name="settings_alert_low_battery">Low battery alert</string>
+    <string name="settings_unplug_reminder">Unplug reminder</string>
+    <string name="settings_unplug_reminder_summary">Reminds you every 15 minutes while charging continues past your target.</string>
+    <string name="settings_plug_chime">Charger connect/disconnect notice</string>
+    <string name="settings_notification_permission_needed">Notifications are blocked. Alerts cannot be delivered until you allow them.</string>
+    <string name="settings_grant_notifications">Allow notifications</string>
+
+    <string name="settings_section_aod">Always-on display</string>
+    <string name="settings_aod_enabled">Enable always-on display</string>
+    <string name="settings_aod_auto_launch">Open automatically when charging starts</string>
+    <string name="settings_aod_auto_launch_summary">Android blocks apps from opening a screen by themselves unless one of two permissions is granted. Grant either of the ones offered below and this works; without them the toggle can do nothing, whatever it says.</string>
+    <string name="settings_aod_launch_on_open">Open on app launch</string>
+    <string name="settings_aod_launch_on_open_summary">Go straight to the always-on display whenever the app is opened. Pair it with a phone automation that opens the app when the charger is connected — that launch always works, even where opening automatically does not.</string>
+    <string name="settings_aod_auto_launch_direct">Ready: the readout will open by itself when you plug in.</string>
+    <string name="settings_aod_auto_launch_fsi">Ready, with a caveat: it opens by itself when the screen is off or locked. If you are actively using the phone, Android shows a notification to tap instead — deliberately, so a clock cannot interrupt you.</string>
+    <string name="settings_aod_auto_launch_blocked">Not possible yet. Android will not let the app open a screen on its own until you grant one of the permissions below.</string>
+    <string name="settings_grant_full_screen_intent">Allow full-screen notifications</string>
+    <string name="settings_aod_style">Style</string>
+    <string name="settings_aod_style_minimal">Minimal — neutral grey on black</string>
+    <string name="settings_aod_style_amber">Amber — warm, low blue light</string>
+    <string name="settings_aod_style_mono">Mono — high contrast white</string>
+    <string name="settings_aod_style_nocturne">Nocturne — dimmest, for dark rooms</string>
+    <string name="settings_aod_style_violet">Violet — purple into magenta</string>
+    <string name="settings_aod_style_ice">Ice — cold blue-white</string>
+    <string name="settings_aod_style_hint">Amber and Nocturne emit the least blue light and use the least power. Mono is the most legible but the brightest; Ice is the most blue-heavy, so it is the wrong pick for a bedside table.</string>
+    <string name="settings_aod_charging_ring">Charging ring</string>
+    <string name="settings_aod_charging_ring_summary">Shows a circular gauge that fills to the battery level. A highlight orbits it faster the more current is flowing, and reverses direction when the battery is discharging.</string>
+    <string name="settings_aod_ring_type">Gauge style</string>
+    <string name="settings_aod_ring_type_gradient">Gradient — colour sweeps around the arc</string>
+    <string name="settings_aod_ring_type_solid">Solid — one flat colour</string>
+    <string name="settings_aod_ring_type_bars">Bars — 50 separate ticks</string>
+    <string name="settings_aod_ring_type_filled">Filled — flooded like a tank (uses the most power)</string>
+    <string name="settings_aod_refresh_rate">Refresh rate</string>
+    <string name="settings_aod_refresh_rate_summary">How often the always-on display re-reads the battery itself. This is the screen’s own polling, separate from monitoring, so it applies even with monitoring switched off. The four values below the gauge change at half this rate so they stay readable, and the level is projected forward between reads on the two faster settings. Economy drops the projection entirely and shows only what the sensor last reported. The hardware sets the real limit: many phones refresh their fuel gauge every 10–30 seconds.</string>
+    <string name="settings_aod_refresh_fast">Twice a second — smoothest motion</string>
+    <string name="settings_aod_refresh_normal">Once a second — recommended</string>
+    <string name="settings_aod_refresh_economy">Every 2 seconds — lowest drain, no projection</string>
+    <string name="settings_aod_precision">Percentage decimals</string>
+    <string name="settings_aod_precision_summary">How finely the level is resolved. Three decimals move about ten times a second on a fast charger, two move about once a second — the difference is resolution, not extra polling, and both show the same measured charge.</string>
+    <string name="settings_aod_precision_two">Two (80.42%)</string>
+    <string name="settings_aod_precision_three">Three (80.421%)</string>
+    <string name="settings_aod_particles">Energy particles</string>
+    <string name="settings_aod_particles_summary">While charging, motes rise from the charge port and fan out into the gauge. While on battery they scatter out of the gauge in every direction, the way a discharging cell actually feeds the whole phone. More of them and faster the more current is flowing. On battery this animation is paid for by the battery it is measuring.</string>
+    <string name="settings_aod_brightness">Screen brightness</string>
+    <string name="settings_aod_burn_in">Burn-in protection</string>
+    <string name="settings_aod_burn_in_summary">OLED pixels age permanently when they are driven bright for hours, so anything held still long enough leaves a ghost. These levels trade visible motion and brightness for protection. Off is the right choice on an LCD panel, which does not age this way.</string>
+    <string name="settings_aod_burn_in_off">Off — nothing moves</string>
+    <string name="settings_aod_burn_in_standard">Standard — the layout drifts slowly</string>
+    <string name="settings_aod_burn_in_strong">Strong — wider drift, the gauge moves separately, and brightness cycles down to 75%</string>
+    <string name="settings_aod_show_seconds">Show seconds on clock</string>
+    <string name="settings_aod_show_seconds_summary">Updating every second uses slightly more power than every minute.</string>
+    <string name="settings_overlay_enabled">Floating current readout</string>
+    <string name="settings_overlay_enabled_summary">Shows a small always-visible current readout over other apps. Requires the display-over-other-apps permission.</string>
+    <string name="settings_grant_overlay_combined">Grant display-over-other-apps — powers both opening automatically on charge and the floating readout</string>
+
+    <string name="settings_section_calibration">Battery data</string>
+    <string name="settings_design_capacity">Design capacity</string>
+    <string name="settings_design_capacity_detected">Detected: %1$s</string>
+    <string name="settings_design_capacity_undetected">Could not detect automatically. Enter the value printed on your battery or in its specifications.</string>
+    <string name="settings_design_capacity_hint">Capacity in mAh</string>
+    <string name="settings_current_unit">Current unit reported by device</string>
+    <string name="settings_current_unit_auto">Detect automatically</string>
+    <string name="settings_current_unit_ua">Microamps (µA)</string>
+    <string name="settings_current_unit_ma">Milliamps (mA)</string>
+    <string name="settings_current_sign">Current sign convention</string>
+    <string name="settings_current_sign_auto">Detect automatically</string>
+    <string name="settings_current_sign_standard">Positive while charging</string>
+    <string name="settings_current_sign_inverted">Negative while charging</string>
+    <string name="settings_calibration_status">Current calibration: %1$s</string>
+    <string name="settings_calibration_hint">If the current reading looks wrong by a factor of 1000, or negative while charging, override the detection here.</string>
+
+    <string name="settings_section_data">Data</string>
+    <string name="settings_widget_refresh">Widget refresh interval</string>
+    <string name="settings_retention">Keep history for</string>
+    <string name="settings_retention_days">%1$d days</string>
+    <string name="settings_stored_samples">Stored samples: %1$d</string>
+    <string name="settings_export_csv">Export as CSV</string>
+    <string name="settings_export_json">Export as JSON</string>
+    <string name="settings_export_success">Export ready to share</string>
+    <string name="settings_export_failed">Export failed</string>
+    <string name="settings_share_export">Share</string>
+    <string name="settings_capacity_clear">Clear</string>
+    <string name="settings_battery_optimization">Battery optimisation</string>
+    <string name="settings_battery_optimization_summary">Android may stop monitoring in the background, which loses whole charging sessions. Exempting ChargeMeter keeps them recording. This opens the system list — find ChargeMeter there and set it to not optimised.</string>
+    <string name="settings_battery_optimization_exempt">Already exempted</string>
+    <string name="settings_request_exemption">Open optimisation settings</string>
+
+    <string name="settings_section_privacy">Privacy</string>
+    <string name="settings_privacy_summary">ChargeMeter has no internet permission. All data stays on this device and is never uploaded. There are no ads, no analytics and no tracking.</string>
+    <string name="settings_per_app_usage">Battery use by app</string>
+    <string name="settings_per_app_usage_summary">Optional. Uses Android usage access to show your most-used apps. Off by default.</string>
+
+    <string name="settings_section_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_oem_caveats">Device notes</string>
+    <string name="oem_caveats_body">Battery sensors vary a lot between manufacturers. Some devices report charging current in milliamps rather than microamps, some invert the sign, and some do not report live current at all. ChargeMeter detects the convention automatically and lets you override it above. Design capacity is read from the system power profile where available; if it is missing, enter it manually to enable capacity and health estimates.</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">Welcome to ChargeMeter</string>
+    <string name="onboarding_welcome_body">See exactly how fast your phone charges, in real milliamps and watts. ChargeMeter requests no internet access at all, so your data physically cannot leave the device. No accounts, no ads, no analytics.</string>
+    <string name="onboarding_finish">Get started</string>
+
+    <string name="onboarding_setup_header">Optional setup</string>
+    <string name="onboarding_optional_note">All three are optional, and every one of them can be changed later in Settings. Skip them and the rest of the app still works — you will just have fewer alerts and the occasional gap in the history.</string>
+
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_short">The ongoing status notification Android requires while monitoring runs, plus optional alerts for your charge target and for overheating.</string>
+    <string name="onboarding_grant">Allow</string>
+    <string name="onboarding_granted">Allowed</string>
+
+    <string name="onboarding_monitoring_title">Background monitoring</string>
+    <string name="onboarding_monitoring_short">Runs a foreground service — the only way Android permits continuous sampling. Every couple of seconds while plugged in, once a minute on battery.</string>
+    <string name="onboarding_enable_monitoring">Enable</string>
+    <string name="onboarding_monitoring_on">On</string>
+
+    <string name="onboarding_optimization_title">Reliability</string>
+    <string name="onboarding_optimization_short">Battery optimisation can pause monitoring and lose whole charging sessions. Opens the system list, where you can set ChargeMeter to not optimised. Being honest: that lets us keep sampling, which costs a fraction of a percent per hour. Small, but not zero.</string>
+    <string name="onboarding_optimization_exempt">Exempt</string>
+
+    <!-- Permission rationale -->
+    <string name="permission_overlay_title">Display over other apps</string>
+    <string name="permission_overlay_body">Needed only for the floating current readout. ChargeMeter shows a small panel with the live current; it never covers anything else or reads what is on screen.</string>
+    <string name="permission_usage_title">Usage access</string>
+    <string name="permission_usage_body">Needed only for the optional battery-use-by-app breakdown. This grants ChargeMeter access to app usage times. It stays on your device and can be revoked in system settings at any time.</string>
+    <string name="permission_open_settings">Open settings</string>
+    <string name="permission_not_now">Not now</string>
+
+    <!-- Overlay -->
+    <string name="overlay_notification_text">Drag to move it, hold to dismiss it.</string>
+
+    <!-- Generic -->
+    <string name="unavailable">—</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_back">Back</string>
+    <string name="content_desc_back">Navigate back</string>
+    <string name="content_desc_charging_indicator">Charging</string>
+    <string name="content_desc_discharging_indicator">Running on battery</string>
+    <string name="content_desc_chart">Chart of %1$s. Values range from %2$s to %3$s.</string>
+
+    <plurals name="plural_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="plural_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+</resources>

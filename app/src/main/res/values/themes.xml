@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Compose supplies all in-app styling; these XML themes exist only for the window-level
+      attributes the framework reads before any composable runs (splash background, status bar).
+      NoActionBar because the UI draws its own top bars.
+    -->
+    <style name="Theme.ChargeMeter" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <!--
+      The always-on display gets a true-black window background rather than a dark grey. On OLED
+      panels a #000000 pixel is genuinely unlit, so this is a real power saving on a screen that
+      may stay on all night, not just a stylistic choice.
+    -->
+    <style name="Theme.ChargeMeter.Aod" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
+</resources>

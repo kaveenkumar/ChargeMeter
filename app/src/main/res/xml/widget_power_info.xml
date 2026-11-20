@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Glance-backed widget. updatePeriodMillis is 0 on purpose: the platform floor is 30 minutes,
+  which is far too coarse for live battery data, so refreshes are driven by the monitoring
+  service via WidgetUpdater instead. Leaving it at 0 avoids a redundant, uncontrollable wakeup.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="60dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_loading"
+    android:previewImage="@drawable/widget_preview_power"
+    android:description="@string/widget_desc_power"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen" />

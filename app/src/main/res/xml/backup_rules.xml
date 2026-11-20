@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings are worth restoring to a new device; charging history is not, because it describes a
+  different physical battery and would corrupt health estimates for the new one.
+
+  Only the DataStore directory is included. An explicit include list is already exhaustive, so the
+  Room database (chargemeter.db and its -wal/-shm siblings) is excluded by omission; listing it in
+  an <exclude> as well would be redundant, and lint rejects excluding a path that was never
+  included.
+-->
+<full-backup-content>
+    <include domain="file" path="datastore/" />
+</full-backup-content>
