@@ -1,16 +1,287 @@
 # ChargeMeter
 
 A local-only battery and charging monitor for Android. It samples charging current, voltage and
-temperature, records every plug-to-unplug session, and shows you what your charger is actually
+temperature, records every plug-to-unplug [session](../../../GLOSSARY.md#session), and shows you what your charger is actually
 delivering in milliamps and watts rather than a percentage.
 
-No network. No accounts. No analytics. The app does not declare `INTERNET`, so it physically cannot
-transmit your data — see [Privacy](#privacy).
+No network. No accounts. No analytics. The app does not declare `INTERNET`, so it cannot open its own network connections. Android-managed backups and exports you share
+through another app are separate routes — see [Privacy](#privacy).
 
-**Original work.** Every line of code, string and asset in this repository was written for this
+**Original work.** Every line of code, string and asset in this [repository](../../../GLOSSARY.md#repository) was written for this
 project. No code, layouts, icons, copy or trademarks were taken from any other app.
 
 ---
+
+
+## Current review patch: 0.15.2
+
+Version **0.15.2**, Android version code **23**, includes the approved November review fixes and
+the two follow-up corrections found on the Pixel. Automatic current units now stay in microamps;
+manual milliamp selection remains available. Stopping monitoring immediately hides the live session
+card, even while the service is finishing its database update.
+It remains a development release with an unsigned release [artifact](../../../GLOSSARY.md#artifact). This patch does not add a
+nightly restart, automatically restart the charging screen, change your settings, or publish the app.
+The earlier design explanations below remain available; the behavior described here supersedes
+older statements about adopting open sessions or clearing all exports immediately.
+
+### What happens on the screen when you plug in?
+
+The **charging screen** and **history recording** are different pieces of the app. The screen draws
+the current battery readings. A background service records measurements even while that screen is
+closed, if you enabled monitoring. A service is an Android component that can do work without an
+open app screen; a foreground service also has a system notification so its activity is visible.
+
+Connecting a charger starts a new history record when monitoring is running. If you enabled
+**Open automatically**, the existing automatic-launch mechanism tries to show the charging screen,
+subject to the [permissions](../../../GLOSSARY.md#permissions) and restrictions explained in the [always-on](../../../GLOSSARY.md#aod) section below. The screen
+continues refreshing while visible and closes on unplug after it has observed a plugged-in state.
+These corrections do not close and reopen it, add a timer to restart it, or turn monitoring back on
+after you deliberately disabled it.
+
+If monitoring stops or Android kills its service, the app cannot prove whether the cable stayed
+connected during the interruption. On the next monitoring start it closes the old [database](../../../GLOSSARY.md#database) record
+at its last recorded sample, then starts a new **observed segment** if still plugged in. A segment
+means the portion the app actually watched. For example, a charge from 22:00 to 07:00 with a monitoring
+interruption at 02:00 may appear as two history rows. That is intentional: joining those rows could
+invent hours of measurements or merge two different charges. No recorded samples are deleted by
+this reconciliation, and it does not itself restart the screen. The displayed charging-duration
+counter can restart when a new observed segment begins.
+
+### Measurements, missing data, and honest totals
+
+A **sample** is one reading taken at a particular time. A **sampling interval** is the time between
+readings. Your configured interval remains unchanged. More frequent readings provide more detail,
+but require more work; external power does not eliminate electricity use, heat, or display wear.
+
+- **mA**, milliamps, measures electrical current: how quickly charge is moving.
+- **mAh**, milliamp-hours, measures an amount of charge. A steady 1,000 mA for one hour transfers
+  1,000 mAh. Android's charge counter can sometimes measure the difference directly.
+- **V**, volts, measures voltage. Current and voltage together determine **W**, watts, the rate of
+  energy transfer. At 4 V and 1 A, the power is 4 W.
+- **Wh**, watt-hours, measures energy. A steady 4 W for one hour transfers 4 Wh. A charge-counter
+  difference alone cannot recover Wh because it does not tell us the voltage throughout the gap.
+- **Integration** adds the contributions from consecutive readings over time. ChargeMeter uses
+  the mean of each pair of readings multiplied by their time separation, called the trapezoidal rule.
+
+A gap longer than two minutes, or a missing required sensor reading, marks the corresponding
+integrated total incomplete for the [rest](../../../GLOSSARY.md#rest) of that segment. The observed partial sum is not presented
+as a whole-segment total. At a five-minute sampling interval, integrated energy will therefore be
+unavailable; the app still records available readings, and a valid charge-counter difference can
+still supply the completed segment's mAh. It cannot supply missing Wh. This preserves the existing
+conservative gap limit without silently increasing your sampling frequency or battery usage.
+
+Battery-capacity estimates use a valid charge-counter difference or a complete current integral,
+not a partial integral divided by the full percentage increase. These are still estimates from the
+phone's sensors, not laboratory measurements. Unavailable figures appear as a dash rather than a
+confident zero. Previously saved incorrect totals are not guessed at or silently rewritten.
+
+### Daily history and overnight charging
+
+Each completed segment contributes its charge count, charge gained, and equivalent cycles to its
+**completion date**, using the phone's local [timezone](../../../GLOSSARY.md#timezone) when maintenance runs. Thus a charge ending
+at 07:00 is counted on that morning's date even if it began the previous evening. A charge ending
+exactly at midnight belongs to the new date. An open segment contributes no completed total yet.
+“Equivalent cycles” means accumulated percentage gained divided by 100, not the number of times
+you inserted the cable. Interruptions can increase the number of recorded segments without
+necessarily increasing the summed equivalent cycles.
+
+Screen-on and screen-off drain rates use consecutive samples from the original timeline. Both
+ends of a pair must be discharging and have the same screen state. We do not remove intervening
+samples and then join the remaining [endpoints](../../../GLOSSARY.md#endpoint): doing that could assign screen-on usage to a
+screen-off period. Changes between samples remain unobservable; the figures are estimates.
+
+The daily worker revisits dates within the configured [retention](../../../GLOSSARY.md#retention) window, including delayed days,
+so it can repair [retained](../../../GLOSSARY.md#retained-message) daily summaries after missed charging opportunities. It runs under the
+existing charging constraint and does not restart the app or services. Older samples may already
+be thinned, so recalculated historical drain rates can be less detailed. Data already removed by
+retention cannot be reconstructed. Travelling across timezones can change local-date grouping
+when retained summaries are recomputed; exported timestamps remain [UTC](../../../GLOSSARY.md#utc).
+
+### Export and sharing
+
+**CSV** is comma-separated text that spreadsheet tools can read. This app's CSV contains several
+named table sections, so it is not a single rectangular spreadsheet. **[JSON](../../../GLOSSARY.md#json)** is structured text
+with named fields and lists, useful for processing with software. Neither format is an [encrypted](../../../GLOSSARY.md#encryption)
+backup, and ChargeMeter has no import/restore function for these files.
+
+Only one export request runs at a time. Each successful file gets a unique name, even when two
+requests occur in the same second. The app writes into a temporary file first and then renames it
+into place. This final rename is **[atomic](../../../GLOSSARY.md#atomic-replacement)**: sharing receives a completed file rather than a partly
+written one. If writing fails, an earlier shared file is not overwritten or deleted.
+
+Recent exports stay in the private [cache](../../../GLOSSARY.md#cache) for sharing. After a successful export, files older than
+seven days are cleaned up. This is not guaranteed long-term storage: Android may clear cache files
+when storage is low. Save a copy through the share sheet if you want to keep it. A **FileProvider**
+is Android's controlled file-sharing mechanism; the selected recipient gets read access to the
+specific file, not the whole database. That recipient can upload or retain the copy you send it.
+The four exported tables are read sequentially while monitoring may continue; the export is a
+report of available data, not a transactionally frozen database backup.
+
+### Debug APK versus release APK
+
+An [APK](../../../GLOSSARY.md#apk), or Android Package, is the file Android installs. Debug and
+release are build configurations: they do not mean that an app has or has not been uploaded to a store.
+
+| | Debug APK | Release APK in this project |
+| --- | --- | --- |
+| Current filename | `ChargeMeter-v0.15.2-debug.apk` | `ChargeMeter-v0.15.2-release-unsigned.apk` |
+| Purpose | Development and phone testing | Optimized build awaiting signing |
+| Debugging | Enabled | Disabled |
+| Code and resource shrinking | Disabled | Enabled; removes unused code/resources |
+| Signing | Automatic development key | No release key configured; unsigned |
+| Installable now | Yes | No |
+| Application ID | `com.chargemeter.app.debug` | `com.chargemeter.app` |
+| Settings | Updates the existing debug app when signer matches | Separate app identity from debug |
+
+An **application ID** is Android's unique name for an app. The two IDs above mean that a future
+signed release does not automatically inherit the debug app's settings or database. A [signing
+key](../../../GLOSSARY.md#keystore) supplies cryptographic proof of the publisher's identity;
+Android uses it to check updates. Keep any existing development key if you need to update an
+installed debug build. Do not uninstall the app merely to work around a signature mismatch without
+first considering its locally stored history. This patch creates no release key.
+
+Older debug files used `ChargeMeter-v<version>.apk`. They are retained as historical artifacts;
+new copies explicitly include `-debug`. Renaming an APK does not change its app ID or signing key.
+
+### Working on Yantra: building and verification
+
+The working directory is `/home/k1ba/mandala/android/apps/ChargeMeter`. The project uses the
+existing Java 17 installation and Android [SDK](../../../GLOSSARY.md#sdk). **Java/JDK** is the toolchain used to run and compile
+parts of the build. **[Gradle](../../../GLOSSARY.md#gradle)** orchestrates the tasks; `gradlew` is the project's wrapper script,
+which selects the recorded Gradle version rather than relying on a global installation.
+
+```bash
+cd /home/k1ba/mandala/android/apps/ChargeMeter
+export JAVA_HOME=/home/k1ba/tools/jdk17
+export PATH="$JAVA_HOME/bin:$PATH"
+./gradlew --offline --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+```
+
+This command writes build output and root-level APK copies. It does not install an app, restart
+anything on the phone, upload a file, [commit](../../../GLOSSARY.md#commit), or push. `--offline` uses cached dependencies;
+`--no-daemon` avoids retaining a long-lived build process. If dependencies are missing, the user
+runs the same tasks without `--offline` to download the declared packages. Do not change library
+versions just to work around an incomplete cache.
+
+**Unit tests** exercise calculations and control logic on the computer. **Lint** inspects Android
+source for potential mistakes such as unguarded permissions. Neither proves that a phone displays
+or behaves correctly. **Instrumentation tests** run inside Android; building their APK only proves
+that they compile, while running them requires a connected phone or emulator. The patch keeps the
+existing [schema](../../../GLOSSARY.md#migration) version, app IDs, permissions and user settings. It also restores the wrapper's
+execute permission so the documented `./gradlew` commands work.
+
+### Verification recorded on 2026-11-25 (0.15.2)
+
+The same offline verification command shown below completed successfully in 3 minutes 15 seconds.
+All **284 unit tests** passed; Android lint reported **zero errors, 48 warnings, and one hint**.
+Debug, unsigned release, and instrumentation-test APKs built successfully. No dependencies were
+upgraded. The lower warning count should not be interpreted as a general audit of all warnings.
+
+The debug APK updated the Pixel 4 / Android 13 installation in place. All **35 instrumentation
+tests** passed in 2.647 seconds. The added test deliberately keeps the tracker session open while
+turning monitoring off, verifies that no new battery sample is required, and checks that the
+ViewModel immediately removes the live session from the dashboard state.
+
+Interactive checks then confirmed the corrected scale: a raw `1250 µA` reading corresponded to
+approximately `1 mA` on the rounded dashboard, with power around `0.01 W`. After continued
+sampling the chart stayed around a few milliamps. Stopping monitoring removed the in-progress
+card without navigating away, and Android's service list confirmed that monitoring had stopped.
+The always-on display also opened and showed near-zero current and power correctly.
+
+Monitoring was left off and the temporary system stay-awake setting restored to its original
+value (`0`). Existing history was retained, including the earlier incorrectly scaled test records;
+this patch cannot safely reconstruct their measurements. No signing key was replaced. Udyam
+**#190** is reused and remains in Review for user release acceptance; both approved fixes are
+implemented and verified. No commit or push was made.
+
+| Artifact | Bytes | SHA-256 checksum |
+| --- | ---: | --- |
+| `ChargeMeter-v0.15.2-debug.apk` | 16,767,179 | `b25ff7527e3c9aab736af6227ea766783338bc15a0dcf9444b3a83b2b747a8ef` |
+| `ChargeMeter-v0.15.2-release-unsigned.apk` | 2,569,897 | `87d91b9512535b4364e7925faf26cfce94ab10ad5c4c11f41e8f386e481a6278` |
+
+### Historical verification recorded on 2026-11-23 (0.15.1)
+
+The complete offline command succeeded after the user fetched the existing declared dependencies:
+
+```bash
+./gradlew --offline --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+```
+
+- **282 unit tests passed**, zero failures/errors/skips, including 15 new regression tests.
+- **Lint: zero errors, 65 warnings, one hint.** Remaining warnings include dependency-update notices,
+  unused resources/attributes, optional private-API reflection, and existing accessibility/style
+  cautions. They are not a claim of full device validation or a security audit. No dependency
+  versions were upgraded during this patch.
+- Debug APK and unsigned release APK built. The Android instrumentation-test APK also built;
+  instrumentation tests were **not executed** on a device. Physical acceptance is pending.
+- APK metadata confirms application ID `com.chargemeter.app.debug`, version **0.15.1**, version code **22**.
+- Debug APK signature verifies, but its certificate differs from the retained 0.15.0 APK, as
+  explained below. No installation, uninstallation, signing-key replacement, commit or push occurred.
+- The README, comparison table and signing guidance render in Yukti. First-use glossary links were
+  checked against their target headings. Udyam **#190** remains in Review for physical acceptance
+  and signing-continuity resolution.
+
+| Artifact | Bytes | SHA-256 checksum |
+| --- | ---: | --- |
+| `ChargeMeter-v0.15.1-debug.apk` | 16,022,259 | `3461d7baea0e5406995690fded3193e6f4f2af6e1d796e40e96c97b61e5ff25b` |
+| `ChargeMeter-v0.15.1-release-unsigned.apk` | 2,569,897 | `f51e8b53368b9915234c2179e35ac8ebaf31d210626a8bdb57505e664185d2c6` |
+
+A **checksum** is a fingerprint of file contents. Matching it confirms that a copied file has the
+same bytes; it does not replace Android's signing checks or establish that an app is safe.
+
+### Existing-installation signing check (2026-11-23)
+
+The new debug APK verifies correctly, but its signing certificate **does not match** the retained
+`ChargeMeter-v0.15.0.apk`. The only debug keystore found locally is the current
+`/home/k1ba/.android/debug.keystore`. If the phone runs that retained older APK, Android will reject
+this candidate as an in-place update. The original signing key is needed for a history-preserving
+update; it has not been located in this review. Do not uninstall or clear storage to bypass this
+check: that removes the local history. The same app ID alone is not sufficient. The retained old APK has an August 25 file timestamp;
+the current default debug certificate was created on August 27, before the November 5 move into
+Mandala. Gradle signingReport confirms the current store path above. Moving the project alone
+does not replace this external key; the older build environment is still unconfirmed. We have not
+compared the certificate of the older app on any other phone. At the time of this November 23
+check, no phone installation or signing-key replacement had been performed. The subsequent
+Pixel installation was fresh, and its update to 0.15.2 succeeded without replacing a key. The checklist below applies after signing continuity
+is resolved, or on a separate test device with no existing data to preserve.
+
+### Phone acceptance checklist
+
+1. Install the new debug APK as an update to the current debug app. Check version 0.15.2 and that
+   settings/history remain. Keep the older APK; Android generally does not accept a lower version
+   code as a normal update, so retaining it is not an automatic in-place [rollback](../../../GLOSSARY.md#rollback) plan.
+2. Plug in with monitoring enabled. Confirm readings, session recording, and your existing
+   automatic-opening behavior. Stop monitoring, then re-enable it while plugged in: a fresh history
+   segment should start. The charging screen should not close and reopen because of this change.
+3. Deny notifications and verify that the app remains usable; grant them again and check alerts.
+   A denied permission cannot be bypassed, and automatic opening may need other existing grants.
+4. Export CSV and JSON, including repeated taps. Confirm both files open, and that a second export
+   does not invalidate a recent file already being shared. A failed write should report failure.
+5. Check an overnight charge after the next maintenance run. Count it once on its completion day.
+   If monitoring was interrupted, expect multiple observed segments rather than an invented
+   continuous record. Temporarily testing slow sampling should show unavailable energy where the
+   two-minute coverage limit is exceeded; restore your preferred interval afterward.
+
+### Backups, recovery, and removal
+
+There are three separate kinds of data: source on Yantra, app history on the phone, and copies you
+export. Raksha's Mandala source backup does not collect the phone's live database. Before relying
+on it for recovery, inspect an explicit full snapshot ID for this project's source and any required
+signing material; do not use `restic restore latest`. An explicit ID identifies the chosen backup
+[snapshot](../../../GLOSSARY.md#snapshot), rather than whichever partial verification backup might
+happen to be newest. This patch has not performed a Raksha restore test.
+
+Android's backup rules include DataStore settings and exclude the Room database. **DataStore**
+stores preferences such as your chosen display mode; **Room** is the library that organizes
+records in a local [SQLite database](../../../GLOSSARY.md#sqlite). Phone history is deliberately
+excluded from transfer to a different physical battery. Exports can preserve readable records but
+cannot currently restore them into the app. Uninstalling or clearing app storage removes local
+history; external shared copies and provider-managed backups have their own lifetimes.
+
+[Git](../../../GLOSSARY.md#git) records source history when you commit. The private [GitHub](../../../GLOSSARY.md#github) origin is
+`git@github.com:kaveenkumar/ChargeMeter.git`; commits and pushes remain user actions. Build output,
+APKs/XAPKs, local SDK settings and signing secrets are ignored. A Git repository containing source
+is not a backup of the app's phone database or ignored keys.
 
 ## Contents
 
@@ -56,12 +327,12 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 ```
 
 Every `assemble` finishes by dropping a version-stamped copy of the APK in the repo root, so the file to
-sideload is always right there and never needs renaming:
+[sideload](../../../GLOSSARY.md#sideloading) is always right there and never needs renaming:
 
 | Variant | Stamped copy | Installable |
 | --- | --- | --- |
-| `assembleDebug` | `ChargeMeter-v0.12.3.apk` | Yes |
-| `assembleRelease` | `ChargeMeter-v0.12.3-release-unsigned.apk` | **No** — no keystore exists yet |
+| `assembleDebug` | `ChargeMeter-v0.15.2-debug.apk` | Yes |
+| `assembleRelease` | `ChargeMeter-v0.15.2-release-unsigned.apk` | **No** — no keystore exists yet |
 
 The name comes from a single `appVersionName` in `app/build.gradle.kts`, which also feeds
 `versionName`, so the two cannot drift. Versioning is `0.x` until the first signed release — big changes
@@ -75,7 +346,7 @@ The release build runs R8 with `proguard-android-optimize.txt` plus `app/proguar
 ### Test
 
 ```bash
-./gradlew :app:testDebugUnitTest      # 220 JVM unit tests
+./gradlew :app:testDebugUnitTest      # JVM unit tests; see current verification below
 ./gradlew :app:connectedDebugAndroidTest   # instrumentation; needs a device or emulator
 ```
 
@@ -86,7 +357,7 @@ The release build runs R8 with `proguard-android-optimize.txt` plus `app/proguar
 
 ## Architecture
 
-Single-activity Compose app, MVVM, clean data/domain/ui separation, Hilt for DI throughout.
+Single-activity [Compose](../../../GLOSSARY.md#docker-compose) app, MVVM, clean data/domain/ui separation, Hilt for DI throughout.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -142,10 +413,10 @@ Room, schema version 1, `exportSchema = true` (schemas land in `app/schemas/`). 
 migration fallback is configured — silently wiping a user's months of charging history on a schema
 change is a data-loss bug, not a convenience.
 
-| Entity | Purpose |
+| [Entity](../../../GLOSSARY.md#entity) | Purpose |
 |---|---|
-| `ChargingSessionEntity` | One plug-to-unplug session. `endTs == null` **is** the "in progress" marker. |
-| `BatterySampleEntity` | Time series. Fastest-growing table; downsampled by the worker. `ON DELETE CASCADE` from session. |
+| `ChargingSessionEntity` | One continuously observed charging segment; interruptions split records. `endTs == null` **is** the "in progress" marker. |
+| `BatterySampleEntity` | [Time series](../../../GLOSSARY.md#time-series). Fastest-growing table; downsampled by the worker. `ON DELETE CASCADE` from session. |
 | `HealthEstimateEntity` | Point-in-time capacity/health estimate, traceable to its source session. |
 | `DailySummaryEntity` | Per-day rollup keyed by ISO date string, so the PK order *is* the display order and no timezone math is needed. |
 
@@ -167,31 +438,41 @@ first and every constructor-injected worker fails at runtime.
 
 ## The battery math
 
-This is the part that matters, so it's the part with the most tests (220 JVM tests, all in
+This is the part that matters, so it's the part with the most tests (originally 220 JVM tests, all in
 `app/src/test/`).
 
 ### Current normalization — `CurrentNormalizer`
 
 `BATTERY_PROPERTY_CURRENT_NOW` is documented as **microamps, positive into the battery**. Neither
-half of that is reliably true, and neither deviation is discoverable from any API. Two independent
+half of that is reliably true, and neither deviation is discoverable from any [API](../../../GLOSSARY.md#api). Two independent
 quirks have to be untangled:
 
-**Unit.** A meaningful minority of devices report milliamps, so a phone pulling 1.5 A reads `1500`
-instead of `1500000`. These are separated by magnitude: real phone currents span roughly 1 mA to
-15 A, i.e. 1 000–15 000 000 µA. A reading whose magnitude stays under 20 000 cannot plausibly be
-microamps — 3 000 µA would be 3 mA, which no powered-on phone sustains.
+**Unit (current behavior, 0.15.2 onward).** Automatic mode uses the documented microamp unit.
+A microamp (µA) is one thousandth of a milliamp (mA), so a raw reading of `1500` means
+`1.5 mA`. Some non-standard devices report milliamps directly; for a device independently known
+to do that, select **Settings → Current unit reported by device → Milliamps (mA)**. That override
+makes `1500` mean `1500 mA`. The settings are retained across updates; the patch does not silently
+change an explicit choice.
 
-**Sign.** Several vendors invert the convention and report negative while charging. This is settled
-by correlating the sign against the framework's own charge state from `EXTRA_STATUS`, which is
-independently trustworthy.
+There is no safe way to distinguish those two cases from small readings alone. A plugged-in,
+nearly full, or charge-limited battery can draw only a few milliamps even when Android reports
+charging. Repeating the same ambiguous measurement does not make it conclusive. Automatic mode
+therefore never switches to milliamps based on magnitude or charging status. The diagnostic text
+counts up to five large readings as evidence supporting microamps; this count does not change
+the scale. Use the manual override only with evidence about the device, not merely because a
+small reading looks surprising.
 
-Both inferences are **majority votes over many samples**, not snap judgements on one reading,
-because a single sample near a boundary (the instant a charger is unplugged, say) is genuinely
-ambiguous. Until enough evidence accumulates the documented defaults apply, so a well-behaved
-device is correct from the very first sample and never visibly "settles". Near-zero readings are
-excluded from sign voting — a topped-off battery oscillates around zero and those samples are pure
-noise. Both inferences can be overridden manually in Settings, and the settings screen shows the
-current verdict and vote tallies.
+**Historical behavior, superseded in 0.15.2.** Earlier magnitude-based detection assumed a raw
+value below 20,000 could not plausibly be microamps. A later revision required five small charging
+readings and then kept the chosen unit for the process lifetime. Both approaches assumed that
+3,000 µA (3 mA) was too small for a charging phone. The Pixel test disproved that assumption and
+showed that the later rule could lock in a 1,000× error. These algorithms are no longer used.
+
+**Sign.** Some vendors invert the convention and report negative while charging. Sign inference
+still correlates converted readings with Android's charge state using accumulated votes. Unknown
+states and readings at or below 5 mA do not vote, because near-zero direction is unreliable.
+An explicit sign override remains available. This inference is a heuristic, not an independent
+measurement of the direction of energy flow.
 
 Everything downstream — power, energy, session totals, health — derives from the normalized value,
 so a factor of 1000 or a flipped sign here doesn't produce a slightly wrong reading. It produces a
@@ -279,7 +560,7 @@ integer, which is the exact contradiction the class exists to prevent.
 
 Stateful by necessity — the anchor is the previous reading — so it lives in `BatteryDataSource`
 alongside `CurrentNormalizer`, one instance per process, and synchronises internally because snapshots
-are built both from the battery broadcast callback and from the polling coroutine.
+are built both from the battery broadcast callback and from the polling [coroutine](../../../GLOSSARY.md#coroutine).
 
 ### ETAs
 
@@ -305,7 +586,7 @@ is not a permission you can request. Any app claiming otherwise is doing what th
 What it does instead, via two paths with different trade-offs:
 
 **`AlwaysOnActivity`** (the reliable path) — a full-screen activity that holds the screen on at very
-low brightness with a true-black background, shows over the lock screen (`setShowWhenLocked` /
+low brightness with a true-black background, shows over the [lock](../../../GLOSSARY.md#mutex-and-lock) screen (`setShowWhenLocked` /
 `setTurnScreenOn`), hides the system bars, and drifts the layout slowly on two axes with different
 periods (a Lissajous path, ~90 s and ~140 s) to spread OLED wear rather than sweeping a single line.
 The clock ticks on boundary-aligned delays — `delay(period - now % period)` — so an overnight session
@@ -332,7 +613,7 @@ the single hardest thing in this whole feature to actually make work.
 
 `startActivity` from a manifest `BroadcastReceiver` has been blocked since API 29 by the
 **background-activity-launch** rules, and the failure mode is the worst kind: the call returns
-normally, the system logs a line, and *nothing happens*. No exception — so the obvious
+normally, the system [logs](../../../GLOSSARY.md#log) a line, and *nothing happens*. No exception — so the obvious
 `runCatching { AlwaysOnActivity.launch(context) }.onFailure { ... }` reports success for a screen the
 user never saw. Declaring `showWhenLocked`/`turnScreenOn` doesn't help either; those govern how a
 window behaves once it exists, not permission to create one.
@@ -390,7 +671,7 @@ call.
 **Cadence** is a setting, `AodRefreshRate`, defaulting to **500 ms** and applying identically while
 charging and while on battery:
 
-| Option | Sensor read | Percentage re-projected | Metric columns |
+| Option | Sensor read | Percentage re-projected | [Metric](../../../GLOSSARY.md#metric) columns |
 | --- | --- | --- | --- |
 | `FAST` (default) | 500 ms | 100 ms | 1 s |
 | `NORMAL` | 1 s | 250 ms | 2 s |
@@ -446,7 +727,7 @@ Four rules keep it honest, and each of them exists because breaking it looks lik
 Under 5 mA it doesn't project at all — that's noise around zero, not a rate, and projecting from it
 would make an idle battery's decimals wander.
 
-The projection ticker lives in a **`LevelReadout` composable of its own**, not in the ViewModel state.
+The projection ticker lives in a **`LevelReadout` composable of its own**, not in the [ViewModel](../../../GLOSSARY.md#viewmodel) state.
 A non-inline composable is a restart scope, so the ticking value is read inside the smallest function
 that needs it: one text re-measure per tick, instead of recomposing clock + gauge + four metric columns
 + particle field at 10 Hz. Emitting it through `AlwaysOnUiState` would have made the smooth readout
@@ -567,7 +848,7 @@ backwards:
 
 | | Geometry | Why |
 |---|---|---|
-| Charging | A **cone**: apex at the charge port (bottom-centre — where the USB-C connector is on effectively every phone), opening out into a mouth that meets the gauge | One source, one destination. The gauge sits on the cone like a scoop on a wafer, and the widening reads as *being poured in* |
+| Charging | A **cone**: apex at the charge [port](../../../GLOSSARY.md#port) (bottom-centre — where the USB-C connector is on effectively every phone), opening out into a mouth that meets the gauge | One source, one destination. The gauge sits on the cone like a scoop on a wafer, and the widening reads as *being poured in* |
 | Discharging | A **radial burst** out of the ring in every direction, thinning as it goes | A cell under load feeds the screen, the radios and the SoC at once. There's no single destination, and a stream running back down to the cable would depict current flowing *to the charger* |
 
 It's a peripheral-vision readout of something the numbers already say, for a screen you glance at from
@@ -581,7 +862,7 @@ animation phase and its own index, which buys three things: no per-frame allocat
 GC to wake up for, all night), no accumulated floating-point drift (a stepped simulation looks subtly
 different after eight hours), and testability on the JVM without rendering anything.
 
-The scatter comes from a deterministic `fract(sin(i·12.9898 + salt) · 43758.5453)` hash rather than
+The scatter comes from a [deterministic](../../../GLOSSARY.md#deterministic) `fract(sin(i·12.9898 + salt) · 43758.5453)` [hash](../../../GLOSSARY.md#checksum) rather than
 `Random`. An unseeded random would reshuffle the entire field on every recomposition — a strobe, not
 a flow — and a stored seed would be state. Particle 7 always gets lane 7. Computed in `Double`
 because the same expression in `Float` loses enough precision in the multiply that adjacent indices
@@ -681,7 +962,8 @@ legacy key is read but never written again.
 
 ## Self-drain
 
-Measured overhead is dominated by one thing: the sampling interval. So the interval adapts.
+Sampling interval is an important overhead control, but this project has not yet measured total
+self-drain on physical hardware. The interval adapts as described below.
 
 | State | Default interval | Wake lock |
 |---|---|---|
@@ -715,7 +997,7 @@ rebuilding and posting a notification is a Binder round-trip to the system UI an
 second would cost more than the sampling itself. Widget updates go through `WidgetUpdater`, which coalesces
 and honours a user-configurable refresh floor (default 60 s, minimum 30 s).
 
-Every wake lock is time-bounded. An unbounded lock that leaked past a crash would pin the CPU awake
+Every wake lock is time-bounded. An unbounded lock that leaked past a crash would pin the [CPU](../../../GLOSSARY.md#cpu) awake
 indefinitely; the sampling loop simply re-acquires while still plugged in.
 
 **Honest measurement caveat:** the figures quoted in the onboarding copy ("a fraction of a percent
@@ -742,7 +1024,7 @@ plain-language reason at the point of use.
 
 | Permission | When | Why |
 |---|---|---|
-| `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_SPECIAL_USE` | Manifest | Continuous sampling. `specialUse` is the correct subtype: no external device (`connectedDevice`), no sync (`dataSync`), no media. The required justification is declared as service metadata. |
+| `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_SPECIAL_USE` | Manifest | Continuous sampling. `specialUse` is the correct subtype: no external device (`connectedDevice`), no sync (`dataSync`), no media. The required justification is declared as service [metadata](../../../GLOSSARY.md#metadata). |
 | `POST_NOTIFICATIONS` | Runtime, API 33+ | The ongoing service notification and optional alerts. Denying it leaves monitoring working, minus alerts. |
 | `WAKE_LOCK` | Manifest | Held only while plugged in, always with a timeout. Never on battery. |
 | `RECEIVE_BOOT_COMPLETED` | Manifest | Restarts monitoring after reboot — only if the user had it enabled. |
@@ -783,7 +1065,8 @@ requested at their point of use in Settings and Insights instead.
 ## Privacy
 
 - **No network access.** `INTERNET` is not declared. This is a stronger guarantee than a promise:
-  the app cannot upload anything even if it wanted to.
+  the app cannot open its own network connection. Your chosen sharing app and Android backup
+  provider can transfer data with your direction; see [PRIVACY.md](PRIVACY.md).
 - **No analytics, telemetry, crash reporting, ads or third-party SDKs.**
 - **No accounts.** There is nothing to sign into.
 - All data lives in the app's private storage. Uninstalling removes it.
@@ -791,7 +1074,8 @@ requested at their point of use in Settings and Insights instead.
   it describes a different physical battery and would corrupt health estimates on a new device.
 - Export writes CSV or JSON into `cacheDir/exports` and shares it through a `FileProvider` with a
   narrow path root, so a share target receives exactly one file and nothing else. The export
-  directory is cleared before each write.
+  directory retains recent exports for sharing. After a successful export, files older than seven
+  days are eligible for cleanup. Android can also clear cache files under storage pressure.
 - The optional per-app section reports **screen time, not battery consumption**. Android exposes no
   per-app energy figure to third-party apps; presenting foreground time as "battery used by app"
   would be a lie, and the UI says so.
@@ -804,7 +1088,8 @@ Documented as encountered, since the whole point of clean-room battery work is t
 contract and reality differ:
 
 1. **`CURRENT_NOW` unit is not guaranteed.** Documented as microamps; some devices report
-   milliamps. Handled by magnitude-based auto-detection plus a manual override.
+   milliamps. Since 0.15.2, automatic mode retains documented microamps; known non-standard
+   devices use the manual milliamp override. Magnitude-based detection is historical (see above).
 2. **`CURRENT_NOW` sign is not guaranteed.** Some vendors report negative while charging. Handled by
    correlating against framework charge state, plus a manual override.
 3. **`CURRENT_NOW` may be absent entirely.** Reliable support starts at API 28, and even above it a
@@ -840,7 +1125,10 @@ contract and reality differ:
 
 ## Testing
 
-### Unit tests — 220, all passing
+### Original unit-test inventory — 220 tests (historical)
+
+This table records the earlier suite. The pre-correction run on 2026-11-20 passed 267 tests;
+see the current verification section for the expanded suite. Historical counts are not current build evidence.
 
 ```bash
 ./gradlew :app:testDebugUnitTest
@@ -864,7 +1152,7 @@ The recurring theme in the assertions is that **"no answer" is a valid and prefe
 estimate has prerequisites, and returning null when they're absent is what keeps the UI from showing
 a confident number assembled out of noise.
 
-### Instrumentation tests — build clean, not executed
+### Instrumentation tests — 35 passed on Pixel 4 (2026-11-25)
 
 ```bash
 ./gradlew :app:connectedDebugAndroidTest
@@ -873,11 +1161,60 @@ a confident number assembled out of noise.
 | Suite | Tests | Covers |
 |---|---|---|
 | `ChargeMeterDaoTest` | 29 | Open-session convention, cascade deletes, retention cutoff boundaries, downsampling keep-lists, FK enforcement, ISO-date ordering |
-| `MonitoringServiceTest` | 5 | Startup + Hilt injection, foreground promotion, notification identity and stop action, start idempotency, teardown |
+| `MonitoringServiceTest` | 6 | Startup + Hilt injection, foreground promotion, notification identity and stop action, start [idempotency](../../../GLOSSARY.md#idempotent), teardown, dashboard stop-state race |
 
-**These have not been executed.** `./gradlew :app:assembleDebugAndroidTest` succeeds, so they
-compile and package, but the build environment has no attached device and no KVM (`/dev/kvm` absent,
-`modprobe kvm_amd` denied), so no emulator can run. Run them on real hardware before trusting them.
+**All 35 tests passed on the connected Pixel 4, Android 13/API 33, on 2026-11-25.**
+The previous 34-test run passed on November 24; the additional test covers the dashboard stop race.
+The earlier build-only limitation is superseded for this device. Historically no attached device or
+usable KVM was available, so the tests had only compiled; those older statements are not evidence
+that tests ran then. Other Android versions and devices remain untested.
+
+The first real run exposed two test-harness problems. `ServiceTestRule.startService` also waits for
+a binder, while the production monitoring service deliberately returns none. Tests now start the
+service directly and observe its notification/start/stop behavior. Hilt creates a new dependency
+container per test, so teardown also cancels the old settings-store scope and closes its database
+before the next test opens the same resources. These are test-lifecycle corrections, not a new
+production service behavior. The November 24 run reported `OK (34 tests)` in 2.285 seconds; the expanded November 25
+run reported `OK (35 tests)` in 2.647 seconds.
+
+For this run, notification permission was granted to the fresh ChargeMeter test installation so
+notification assertions could observe the intended behavior. The Room DAO tests use an in-memory
+database. Service tests can record real battery samples in the fresh app's database. No DeskClock
+data or settings were changed. The app was freshly installed because neither ChargeMeter package
+was present on this Pixel; its retained older APK's signing mismatch was therefore not an update
+obstacle here.
+
+#### Interactive Pixel checks — 2026-11-24–25
+
+The fresh debug installation completed onboarding, started and stopped monitoring, displayed
+battery readings, and opened the always-on display. History retained separate records for a
+one-minute run and the following roughly 22-hour run; both records had an end timestamp after
+monitoring stopped. The CSV and JSON export buttons each produced a distinct, parseable file.
+The JSON contained six sessions, 13,234 samples, and three daily summaries at the time of export.
+These include short records made by the service tests. Files were inspected locally; they were
+not sent to another app or external recipient. The temporary Android stay-awake-while-plugged-in
+setting was restored to its original value (`0`), and monitoring was left off.
+
+**Historical findings from 0.15.1, corrected and retested in 0.15.2.** The original automated
+suite missed these UI and sensor cases; the new regression tests cover them (see the November 25
+verification above):
+
+1. Automatic current-unit detection appears to have selected milliamps for readings actually
+   reported in microamps. The overnight export included a peak of 33,750 mA / 138.409 W, and
+   subsequent live readings were also implausible for this device. The detector can commit to
+   milliamps after five small readings while Android reports charging, even though a nearly full
+   or charge-limited battery can supply the same small raw values in microamps. A microamp is
+   one thousandth of a milliamp: choosing the wrong unit inflates current and calculated power
+   by 1,000 times. These test records should not be used as trustworthy energy measurements;
+   they have been preserved for diagnosis rather than silently rewritten or deleted.
+2. After stopping monitoring, the dashboard can retain “Charging session in progress” and its
+   accumulated values. The service really has stopped (confirmed with Android's service list),
+   but the dashboard reads session state before asynchronous cleanup and receives no later
+   refresh for that state. Revisiting the screen clears the stale card. Version 0.15.2 makes
+   the display follow the disabled monitoring setting immediately.
+
+This was not a controlled full-charge experiment. Charger unplug/replug behavior, other Android
+versions, and longer-term battery usage have not been established by these checks.
 
 Sampling cadence and wake-lock behaviour are deliberately **not** asserted in the service test: both
 depend on the physical charge state of the test device, which a test can't control, so pinning them
@@ -894,7 +1231,7 @@ Stated plainly rather than left for you to discover:
 - **Measured self-drain figures.** The sampling budget is documented above and the measurement
   procedure is given, but no numbers from physical hardware are in this README because none were
   taken. See [Self-drain](#self-drain).
-- **Instrumentation test execution.** See [Testing](#testing).
+- **Wider device coverage and user acceptance.** Pixel 4 instrumentation passed; see [Testing](#testing).
 - **Translations.** All strings are externalized in `res/values/strings.xml` and the app is
   `supportsRtl="true"`, but only English (`values/`) is shipped. Adding a locale is a
   `values-xx/strings.xml` drop-in with no code changes.

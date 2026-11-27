@@ -1,18 +1,22 @@
 # ChargeMeter Privacy Policy
 
-**Last updated: 10 August 2026**
+**Last updated: 23 November 2026**
+
+The original 10 August policy is clarified here for exports and Android-managed settings backups.
 
 ## The short version
 
-ChargeMeter collects nothing, sends nothing, and has no way to send anything. Everything the app
-records stays on your device until you delete it or uninstall the app.
+ChargeMeter records battery data locally and has no direct network access, analytics or account.
+You may explicitly share exported files through another app. Android may back up settings through
+your configured backup provider; these routes are explained below.
 
 ## Why that isn't just a promise
 
 ChargeMeter does not declare the `INTERNET` permission in its manifest. Android enforces this at the
 OS level: an app without that permission cannot open a network connection at all. The app is
-therefore incapable of transmitting your data, not merely unwilling to. You can verify this yourself
-— the manifest is in the source, and any APK analyzer will list the declared permissions.
+therefore unable to make its own network uploads. This does not prevent the sharing and
+Android-managed backup routes described below. You can verify this yourself
+— the manifest is in the source, and any [APK](../../../GLOSSARY.md#apk) analyzer will list the declared [permissions](../../../GLOSSARY.md#permissions).
 
 There are no analytics SDKs, no crash reporting services, no advertising libraries, and no
 third-party tracking of any kind in the app or its dependencies.
@@ -23,14 +27,15 @@ All of the following lives in ChargeMeter's private app storage, readable only b
 
 - **Battery readings** — charge level, current, voltage, temperature, battery health status,
   technology and design capacity, sampled at your configured interval.
-- **Charging sessions** — start and end times, start and end levels, charge type, energy delivered,
+- **Charging [sessions](../../../GLOSSARY.md#session)** — start and end times, start and end levels, charge type, energy delivered,
   average and peak current, average and peak power, maximum temperature.
 - **Battery health estimates** — derived capacity measurements and the sessions they came from.
 - **Daily summaries** — per-day drain rates, equivalent charge cycles, temperature and session
   counts.
-- **Your settings** — units, intervals, thresholds, theme, calibration overrides and feature toggles.
+- **Your settings** — units, intervals, thresholds, theme, [calibration](../../../GLOSSARY.md#calibration) overrides and feature toggles.
 
-None of this identifies you. It describes a battery.
+No account identity is required, but timestamps and usage patterns can still reveal your routine.
+Treat exported records as personal data when choosing who receives them.
 
 ## Optional per-app usage
 
@@ -50,7 +55,7 @@ this app" is guessing; ChargeMeter labels it as what it actually is.
 |---|---|
 | Foreground service (special use) | Runs the sampling service so readings continue while the app isn't open. |
 | Notifications | The ongoing service notification Android requires, plus any alerts you enable. |
-| Wake lock | Keeps the CPU awake to sample while plugged in. Always time-limited, never used on battery. |
+| Wake [lock](../../../GLOSSARY.md#mutex-and-lock) | Keeps the [CPU](../../../GLOSSARY.md#cpu) awake to sample while plugged in. Always time-limited, never used on battery. |
 | Receive boot completed | Restarts monitoring after a reboot, only if you had it enabled. |
 | Display over other apps | The optional floating readout only. Off by default. |
 | Usage access | The optional per-app breakdown only. Off by default. |
@@ -70,15 +75,19 @@ policies, not by ChargeMeter.
 
 ## Export and sharing
 
-You can export your data as CSV or JSON. Exported files are written to ChargeMeter's private cache
+You can export your data as CSV or [JSON](../../../GLOSSARY.md#json). Exported files are written to ChargeMeter's private [cache](../../../GLOSSARY.md#cache)
 directory and shared through Android's file provider, which grants the app you choose access to that
 one file and nothing else. Where the file goes after that is entirely your decision — if you share
 it to a cloud service or messaging app, that service's privacy policy applies to it.
 
+Recent export files are [retained](../../../GLOSSARY.md#retained-message) in the cache. After a successful export, files older than seven
+days are eligible for cleanup; Android may clear cache files earlier. Save shared copies if you need
+them long-term. Uninstalling the app does not delete copies already saved by another app.
+
 ## Deleting your data
 
 - Delete an individual charging session from its detail screen.
-- Set a shorter retention window in Settings; older data is removed automatically.
+- Set a shorter [retention](../../../GLOSSARY.md#retention) window in Settings; older data is removed automatically.
 - Uninstall ChargeMeter. All of its data is removed with it.
 
 ## Children
