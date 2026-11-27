@@ -247,7 +247,7 @@ class OverlayService : LifecycleService() {
             .build()
 
         runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     NotificationIds.OVERLAY,
                     notification,

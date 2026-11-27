@@ -34,7 +34,9 @@ import kotlin.math.abs
  */
 class EnergyAccumulator {
 
-    private var lastTimestamp: Long = 0L
+    private var lastTimestamp: Long? = null
+    private var currentComplete = true
+    private var powerComplete = true
     private var lastCurrentMa: Float? = null
     private var lastPowerW: Float? = null
 
@@ -72,10 +74,9 @@ class EnergyAccumulator {
     /**
      * Adds one sample. Call with monotonically increasing timestamps.
      *
-     * @param timestamp elapsed-realtime millis; must not go backwards. Note that 0 is the internal
-     *   "no previous sample" sentinel, so a trace whose *first* sample sits exactly at 0 loses its
-     *   first interval. Unreachable with elapsed-realtime, which is only 0 at the instant of boot,
-     *   but it matters if a caller ever rebases timestamps to start at zero.
+     * @param timestamp elapsed-realtime millis; must not go backwards. Zero is valid.
+     *   Missing readings or gaps over two minutes permanently invalidate the corresponding total
+     *   until reset; observed partial integrals are retained only for diagnostics.
      * @param currentMa signed, normalised current, or null when the device cannot report it.
      * @param powerW signed derived power, or null.
      */
@@ -89,7 +90,7 @@ class EnergyAccumulator {
         currentMa?.let { peakCurrentMa = maxOf(peakCurrentMa, abs(it)) }
         powerW?.let { peakPowerW = maxOf(peakPowerW, abs(it)) }
 
-        if (prevTs != 0L && timestamp > prevTs) {
+        if (prevTs != null && timestamp > prevTs) {
             val deltaMs = (timestamp - prevTs).toDouble()
             // Guard against integrating across a gap: if the service was killed, or the device
             // slept between samples, the interval says nothing about what the current did in
@@ -114,6 +115,13 @@ class EnergyAccumulator {
             }
         }
 
+        currentComplete = currentComplete && currentMa != null
+        powerComplete = powerComplete && powerW != null
+        if (prevTs != null) {
+            val validGap = timestamp >= prevTs && timestamp - prevTs <= MAX_INTEGRATION_GAP_MS
+            currentComplete = currentComplete && validGap && prevCurrent != null && currentMa != null
+            powerComplete = powerComplete && validGap && prevPower != null && powerW != null
+        }
         lastTimestamp = timestamp
         lastCurrentMa = currentMa
         lastPowerW = powerW
@@ -134,11 +142,15 @@ class EnergyAccumulator {
         peakCurrentMa = peakCurrentMa,
         averagePowerW = averagePowerW,
         peakPowerW = peakPowerW,
+        currentComplete = currentComplete,
+        powerComplete = powerComplete,
     )
 
     @Synchronized
     fun reset() {
-        lastTimestamp = 0L
+        lastTimestamp = null
+        currentComplete = true
+        powerComplete = true
         lastCurrentMa = null
         lastPowerW = null
         mahAccumulated = 0.0
@@ -154,7 +166,7 @@ class EnergyAccumulator {
         const val MILLIS_PER_HOUR = 3_600_000.0
 
         /**
-         * Two minutes. Comfortably above our slowest idle sampling interval, but short enough
+         * Two minutes. Slower user-selected sampling deliberately leaves totals unavailable; short enough
          * that a doze window or a service restart does not get integrated as real throughput.
          */
         const val MAX_INTEGRATION_GAP_MS = 120_000.0
@@ -169,4 +181,6 @@ data class EnergyReadout(
     val peakCurrentMa: Float,
     val averagePowerW: Float,
     val peakPowerW: Float,
+    val currentComplete: Boolean,
+    val powerComplete: Boolean,
 )

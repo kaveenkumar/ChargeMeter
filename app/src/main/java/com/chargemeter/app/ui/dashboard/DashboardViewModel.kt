@@ -92,7 +92,9 @@ class DashboardViewModel @Inject constructor(
             currentHistory = recent.mapNotNull { it.currentMa },
             etaMs = eta,
             isEtaToFull = charging,
-            liveSession = sessionTracker.liveSessionStats(),
+            // The disabled setting arrives before asynchronous service/session cleanup.
+            // Hide the card immediately instead of retaining a stale tracker snapshot.
+            liveSession = if (settings.monitoringEnabled) sessionTracker.liveSessionStats() else null,
             aodEnabled = settings.aodEnabled,
             recentRatePctPerHour = rate,
         )

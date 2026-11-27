@@ -5,11 +5,20 @@ import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.rule.ServiceTestRule
 import com.chargemeter.app.notification.NotificationIds
+import com.chargemeter.app.di.AppScope
+import com.chargemeter.app.data.db.ChargeMeterDatabase
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -21,9 +30,8 @@ import java.util.concurrent.TimeUnit
  *
  * What is actually verifiable in an instrumentation test, and what these assertions cover:
  *
- *  - the service starts, injects its Hilt dependencies, and survives being bound (a failed
- *    injection or a missing channel manifests as a crash during startup, so a clean bind is a real
- *    signal);
+ *  - the started service injects its Hilt dependencies and posts its foreground notification;
+ *    no binder is expected: production onBind deliberately returns null;
  *  - it promotes itself to the foreground with the declared `specialUse` type inside the platform's
  *    ~5 s window -- if `startForeground` were late or the type mismatched the manifest, the platform
  *    would kill or refuse the service, so an ongoing notification being present afterwards is the
@@ -44,8 +52,12 @@ class MonitoringServiceTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
 
-    @get:Rule(order = 1)
-    val serviceRule = ServiceTestRule()
+    @Inject @AppScope lateinit var appScope: CoroutineScope
+    @Inject lateinit var database: ChargeMeterDatabase
+
+    @Inject lateinit var repository: com.chargemeter.app.domain.repository.BatteryRepository
+    @Inject lateinit var settings: com.chargemeter.app.data.settings.SettingsRepository
+    @Inject lateinit var tracker: com.chargemeter.app.domain.session.ChargingSessionTracker
 
     private lateinit var context: Context
 
@@ -55,20 +67,32 @@ class MonitoringServiceTest {
         context = ApplicationProvider.getApplicationContext()
     }
 
+    @After
+    fun tearDown() {
+        try {
+            context.stopService(Intent(context, MonitoringService::class.java))
+            assertThat(awaitOngoingNotificationGone()).isTrue()
+        } finally {
+            // Hilt creates a new singleton component for each test. Release the previous
+            // component's DataStore scope before another instance opens the same file.
+            runBlocking { appScope.coroutineContext[Job]?.cancelAndJoin() }
+            database.close()
+        }
+    }
+
     @Test
-    fun serviceStartsAndBindsWithDependenciesInjected() {
-        // bindService returns only once onCreate has completed. Since onCreate does the Hilt field
-        // injection, channel creation and startForeground call, reaching this line at all means all
-        // three succeeded -- any of them throwing would surface as a failure here.
-        serviceRule.startService(Intent(context, MonitoringService::class.java))
+    fun startedServicePostsNotificationWithDependenciesInjected() {
+        // This is a started service, not a bound service. ServiceTestRule.startService also
+        // binds internally, so it times out despite a healthy service with onBind == null.
+        context.startService(Intent(context, MonitoringService::class.java))
 
         assertThat(awaitOngoingNotification()).isTrue()
     }
 
     @Test
     fun servicePostsTheOngoingNotificationOnTheCorrectId() {
-        serviceRule.startService(Intent(context, MonitoringService::class.java))
-        awaitOngoingNotification()
+        context.startService(Intent(context, MonitoringService::class.java))
+        assertThat(awaitOngoingNotification()).isTrue()
 
         val active = notificationManager().activeNotifications
         val ongoing = active.firstOrNull { it.id == NotificationIds.ONGOING }
@@ -83,8 +107,8 @@ class MonitoringServiceTest {
     fun repeatedStartsAreIdempotent() {
         // Power-connect, boot, and the settings toggle can all fire at once. A second start must
         // reuse the running instance rather than stacking notifications or duplicating the sampler.
-        repeat(3) { serviceRule.startService(Intent(context, MonitoringService::class.java)) }
-        awaitOngoingNotification()
+        repeat(3) { context.startService(Intent(context, MonitoringService::class.java)) }
+        assertThat(awaitOngoingNotification()).isTrue()
 
         val ongoingCount = notificationManager().activeNotifications
             .count { it.id == NotificationIds.ONGOING }
@@ -93,8 +117,8 @@ class MonitoringServiceTest {
 
     @Test
     fun stopActionTearsDownTheServiceAndItsNotification() {
-        serviceRule.startService(Intent(context, MonitoringService::class.java))
-        awaitOngoingNotification()
+        context.startService(Intent(context, MonitoringService::class.java))
+        assertThat(awaitOngoingNotification()).isTrue()
 
         context.startService(
             Intent(context, MonitoringService::class.java).setAction(MonitoringService.ACTION_STOP),
@@ -111,6 +135,46 @@ class MonitoringServiceTest {
         // running service must be a no-op, not a crash.
         MonitoringService.stop(context)
         MonitoringService.stop(context)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        assertThat(awaitOngoingNotificationGone()).isTrue()
+    }
+
+    @Test
+    fun dashboardHidesSessionWhenDisabledBeforeTrackerCleanup() = runBlocking {
+        // Reproduce the race without relying on service timing: the setting changes while the
+        // tracker deliberately still holds an open session and no new battery sample arrives.
+        val sample = com.chargemeter.app.domain.model.BatterySnapshot.Unknown.copy(
+            timestamp = System.currentTimeMillis(), levelPct = 79,
+            plugged = com.chargemeter.app.domain.model.PlugType.AC,
+            status = com.chargemeter.app.domain.model.ChargeStatus.CHARGING,
+            currentMa = 2f, voltageMv = 4100,
+        )
+        val store = androidx.lifecycle.ViewModelStore()
+        var collector: Job? = null
+        try {
+            settings.setMonitoringEnabled(true)
+            tracker.onSnapshot(sample, true)
+            repository.publish(sample)
+            val vm = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                com.chargemeter.app.ui.dashboard.DashboardViewModel(context, repository, settings, tracker)
+                    .also { store.put("dashboard", it) }
+            }
+            collector = launch { vm.uiState.collect {} }
+            kotlinx.coroutines.withTimeout(5_000) {
+                vm.uiState.first { it.monitoringEnabled && it.liveSession != null }
+            }
+            settings.setMonitoringEnabled(false)
+            val stopped = kotlinx.coroutines.withTimeout(5_000) {
+                vm.uiState.first { !it.monitoringEnabled }
+            }
+            assertThat(tracker.liveSessionStats()).isNotNull()
+            assertThat(stopped.liveSession).isNull()
+        } finally {
+            collector?.cancelAndJoin()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { store.clear() }
+            tracker.onServiceStopping()
+            settings.setMonitoringEnabled(false)
+        }
     }
 
     private fun notificationManager(): NotificationManager =

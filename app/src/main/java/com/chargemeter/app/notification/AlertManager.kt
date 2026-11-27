@@ -196,7 +196,7 @@ class AlertManager @Inject constructor(
             .build()
 
         // Guarded: the permission can be revoked between our check and this call.
-        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
+        NotificationChannels.post(context, id, notification)
     }
 
     private fun cancel(id: Int) {

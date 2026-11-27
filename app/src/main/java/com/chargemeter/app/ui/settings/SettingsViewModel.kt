@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /** One-shot events the screen should surface as a snackbar. */
@@ -75,6 +76,9 @@ class SettingsViewModel @Inject constructor(
      * no Flow to observe. Refreshed on resume and after any action that could change them.
      */
     private val environment = MutableStateFlow(readEnvironment())
+
+    private val _exporting = MutableStateFlow(false)
+    val exporting: StateFlow<Boolean> = _exporting
 
     private val _events = MutableStateFlow<SettingsEvent?>(null)
     val events: StateFlow<SettingsEvent?> = _events
@@ -251,14 +255,18 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun export(format: ExportFormat) {
+        if (exporting.value) return
+        _exporting.value = true
         viewModelScope.launch {
-            _events.value = runCatching { exporter.export(format) }
-                .fold(
-                    onSuccess = { SettingsEvent.ExportReady(it, format) },
-                    // Full storage, or a locale/permission edge case. Report it rather than
-                    // silently doing nothing.
-                    onFailure = { SettingsEvent.ExportFailed },
-                )
+            try {
+                _events.value = runCatching { exporter.export(format) }
+                    .fold(
+                        onSuccess = { SettingsEvent.ExportReady(it, format) },
+                        // Full storage, or a locale/permission edge case. Report it rather than
+                        // silently doing nothing.
+                        onFailure = { if (it is CancellationException) throw it else SettingsEvent.ExportFailed },
+                    )
+            } finally { _exporting.value = false }
         }
     }
 

@@ -14,7 +14,7 @@ plugins {
  * reserved for the first signed Play release. Big changes take the minor number, small ones the patch;
  * `versionCode` below increments on every entry in CHANGELOG.md and must never be reused.
  */
-val appVersionName = "0.15.0"
+val appVersionName = "0.15.2"
 
 android {
     namespace = "com.chargemeter.app"
@@ -24,7 +24,7 @@ android {
         applicationId = "com.chargemeter.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 21
+        versionCode = 23
         versionName = appVersionName
 
         testInstrumentationRunner = "com.chargemeter.app.HiltTestRunner"
@@ -78,7 +78,7 @@ android {
 
 /**
  * Drops a version-stamped copy of every built APK in the repo root, so the artifact to sideload is
- * always `./ChargeMeter-v<versionName>.apk` and never a hunt through `app/build/outputs/apk/...`
+ * always `./ChargeMeter-v<versionName>-debug.apk` and never a hunt through `app/build/outputs/apk/...`
  * followed by a rename.
  *
  * Wired through `androidComponents.onVariants` rather than the old `applicationVariants` API: the
@@ -86,13 +86,13 @@ android {
  * output directory, splits, or signing config ever change. Registered as a `finalizedBy` on each
  * `assemble<Variant>` task, so it runs after a successful build and nothing else has to be typed.
  *
- * The debug variant gets the bare name because it is the installable one; release is unsigned until a
+ * The debug variant is labelled explicitly; release is unsigned until a
  * keystore exists, and an unsigned APK that looks like the shippable one is a trap worth labelling.
  */
 androidComponents {
     onVariants { variant ->
         val capitalised = variant.name.replaceFirstChar { it.uppercaseChar() }
-        val suffix = if (variant.buildType == "release") "-release-unsigned" else ""
+        val suffix = if (variant.buildType == "release") "-release-unsigned" else "-debug"
         val target = "ChargeMeter-v$appVersionName$suffix.apk"
 
         val apkDir = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK)

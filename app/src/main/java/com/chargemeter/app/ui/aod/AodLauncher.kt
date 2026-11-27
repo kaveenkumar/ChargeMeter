@@ -194,9 +194,6 @@ object AodLauncher {
             .setSilent(true)
             .build()
 
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(NotificationIds.AOD_LAUNCH, notification)
-            true
-        }.getOrDefault(false)
+        return NotificationChannels.post(context, NotificationIds.AOD_LAUNCH, notification)
     }
 }

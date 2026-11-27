@@ -104,6 +104,9 @@ interface BatterySampleDao {
     @Query("SELECT * FROM battery_sample WHERE ts >= :since ORDER BY ts ASC")
     suspend fun getSince(since: Long): List<BatterySampleEntity>
 
+    @Query("SELECT * FROM battery_sample WHERE ts >= :start AND ts < :end ORDER BY ts ASC")
+    suspend fun getBetween(start: Long, end: Long): List<BatterySampleEntity>
+
     @Query("SELECT * FROM battery_sample WHERE ts >= :since AND screenOn = :screenOn ORDER BY ts ASC")
     suspend fun getSinceByScreen(since: Long, screenOn: Boolean): List<BatterySampleEntity>
 

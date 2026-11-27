@@ -19,6 +19,7 @@ import com.chargemeter.app.data.db.HealthEstimateDao
 import com.chargemeter.app.data.settings.SettingsRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -35,7 +36,7 @@ import kotlin.math.abs
  * which is the right trade: you want per-second detail for last night's charge, not for a charge
  * from six weeks ago.
  *
- * Constrained to run only while charging and idle, so maintenance never competes with the user's
+ * Constrained to run only while charging, so maintenance never competes with the user's
  * battery.
  */
 @HiltWorker
@@ -69,11 +70,9 @@ class DataMaintenanceWorker @AssistedInject constructor(
         val deletedOrphans = sampleDao.deleteOrphanedOlderThan(retentionCutoff)
         healthDao.deleteOlderThan(now - TimeUnit.DAYS.toMillis(HEALTH_RETENTION_DAYS))
 
-        // 3. Downsample sessions older than the high-resolution window.
+        // Roll up retained dates before thinning samples. Catch up after delayed work.
+        rollUpDailySummaries(now, settings.retentionDays)
         val downsampled = downsampleOldSessions(now)
-
-        // 4. Roll up yesterday and today.
-        rollUpDailySummaries(now)
 
         Log.i(
             TAG,
@@ -81,7 +80,9 @@ class DataMaintenanceWorker @AssistedInject constructor(
                 "$downsampled sessions downsampled, ${sampleDao.count()} samples remain",
         )
         Result.success()
-    } catch (t: Throwable) {
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (t: Exception) {
         Log.e(TAG, "Maintenance failed", t)
         // Retry rather than fail: this is idempotent and the next window is cheap.
         Result.retry()
@@ -164,11 +165,12 @@ class DataMaintenanceWorker @AssistedInject constructor(
      * a battery held flat on the charger contributes drop=0 over many hours, which would otherwise
      * dominate the denominator and drag the reported drain toward zero.
      */
-    private suspend fun rollUpDailySummaries(now: Long) {
+    private suspend fun rollUpDailySummaries(now: Long, retentionDays: Int) {
         val zone = ZoneId.systemDefault()
         val formatter = DateTimeFormatter.ISO_LOCAL_DATE
 
-        for (dayOffset in 0..1) {
+        val allSessions = sessionDao.getSince(0L)
+        for (dayOffset in 0..retentionDays.coerceIn(1, 365)) {
             val dayStart = Instant.ofEpochMilli(now)
                 .atZone(zone)
                 .minusDays(dayOffset.toLong())
@@ -178,14 +180,15 @@ class DataMaintenanceWorker @AssistedInject constructor(
             val dayEndMs = dayStart.plusDays(1).toInstant().toEpochMilli()
             val dateKey = dayStart.toLocalDate().format(formatter)
 
-            val samples = sampleDao.getSince(dayStartMs).filter { it.ts < dayEndMs }
-            if (samples.isEmpty()) continue
+            val samples = sampleDao.getBetween(dayStartMs, dayEndMs)
+            val sessions = DailyRollup.completedOnDay(allSessions, dayStartMs, dayEndMs)
+            if (samples.isEmpty() && sessions.isEmpty()) continue
 
-            val screenOnRate = averageDrainRate(samples.filter { it.screenOn })
-            val screenOffRate = averageDrainRate(samples.filter { !it.screenOn })
+            val screenOnRate = averageDrainRate(samples, screenOn = true)
+            val screenOffRate = averageDrainRate(samples, screenOn = false)
 
             val temps = samples.mapNotNull { it.tempC }
-            val sessions = sessionDao.getSince(dayStartMs).filter { (it.endTs ?: it.startTs) < dayEndMs }
+            // Count a charge once, on its completion date, including overnight sessions.
 
             // Equivalent full cycles: summed percentage gained over 100. Two 50% charges is one
             // cycle, which is the industry convention and far more meaningful than counting plugs.
@@ -235,7 +238,7 @@ class DataMaintenanceWorker @AssistedInject constructor(
          * percentage dropped divided by total elapsed hours over the qualifying adjacent pairs --
          * a duration-weighted average, not the mean of per-pair rates.
          *
-         * Samples captured while charging/plugged (sessionId != null) are dropped up front, because
+         * Pairs touching charging/plugged samples (sessionId != null) are excluded, because
          * only an unattached sample is discharge telemetry. Without this, a phone left plugged at a
          * desk feeds hours of flat, level-unchanged pairs (drop=0) into the denominator, so an
          * all-day charge makes the reported drain read as near-zero. The screenOn/screenOff split
@@ -243,15 +246,17 @@ class DataMaintenanceWorker @AssistedInject constructor(
          * except for its session. Pure logic, in the companion so it is unit-testable without a
          * Worker instance.
          */
-        internal fun averageDrainRate(samples: List<BatterySampleEntity>): Float? {
-            val discharge = samples.filter { it.sessionId == null }
-            if (discharge.size < 2) return null
-            val sorted = discharge.sortedBy { it.ts }
+        internal fun averageDrainRate(samples: List<BatterySampleEntity>, screenOn: Boolean? = null): Float? {
+            if (samples.size < 2) return null
+            val sorted = samples.sortedBy { it.ts }
             var totalDrop = 0.0
             var totalHours = 0.0
             for (i in 1 until sorted.size) {
                 val prev = sorted[i - 1]
                 val cur = sorted[i]
+                if (prev.sessionId != null || cur.sessionId != null) continue
+                if (prev.screenOn != cur.screenOn) continue
+                if (screenOn != null && cur.screenOn != screenOn) continue
                 val gap = cur.ts - prev.ts
                 if (gap <= 0 || gap > MAX_PAIR_GAP_MS) continue
                 val drop = prev.levelPct - cur.levelPct

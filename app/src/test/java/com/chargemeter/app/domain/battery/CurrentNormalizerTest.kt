@@ -26,17 +26,36 @@ class CurrentNormalizerTest {
     }
 
     @Test
-    fun `milliamp device is detected after charging evidence and passed through unscaled`() {
+    fun `repeated small charging readings remain microamps from a cold start`() {
         val normalizer = CurrentNormalizer()
-        // A mA device reports its charge current directly in mA (1500 = 1.5 A). A single such
-        // sample is ambiguous with a uA device idling at 1.5 mA, so detection waits for repeated
-        // charging evidence before committing rather than flipping the scale on one reading.
-        repeat(5) { normalizer.normalize(1500, frameworkSaysCharging = true) }
-        assertThat(normalizer.detectedUnit).isEqualTo(CurrentUnit.MILLIAMPS)
-        // Once committed, the raw mA value passes through unscaled: treating it as uA would claim
-        // 1.5 mA, which no charging device sustains.
-        assertThat(normalizer.normalize(1500, frameworkSaysCharging = true))
-            .isWithin(TOLERANCE).of(1500f)
+        repeat(100) {
+            assertThat(normalizer.normalize(1500, true)).isWithin(TOLERANCE).of(1.5f)
+        }
+        assertThat(normalizer.detectedUnit).isEqualTo(CurrentUnit.MICROAMPS)
+        assertThat(normalizer.hasUnitEvidence).isFalse()
+        assertThat(normalizer.applyCalibration(33_750)).isWithin(TOLERANCE).of(33.75f)
+    }
+
+    @Test
+    fun `idle charging trace followed by real charge never changes scale`() {
+        val normalizer = CurrentNormalizer()
+        repeat(20) {
+            for (raw in listOf(937, 2187, 2812, 4062, 33_750)) {
+                assertThat(normalizer.normalize(raw, true))
+                    .isWithin(TOLERANCE).of(raw / 1000f)
+            }
+        }
+        assertThat(normalizer.normalize(1_500_000, true)).isWithin(TOLERANCE).of(1500f)
+        assertThat(normalizer.normalize(2187, true)).isWithin(TOLERANCE).of(2.187f)
+    }
+
+    @Test
+    fun `explicit milliamp override supports nonstandard devices`() {
+        val normalizer = CurrentNormalizer(unitOverride = CurrentUnit.MILLIAMPS)
+        repeat(10) {
+            assertThat(normalizer.normalize(1500, true)).isWithin(TOLERANCE).of(1500f)
+        }
+        assertThat(normalizer.applyCalibration(1200)).isWithin(TOLERANCE).of(1200f)
     }
 
     @Test
@@ -77,7 +96,7 @@ class CurrentNormalizerTest {
     }
 
     @Test
-    fun `unit detection is a majority vote, not a single-sample decision`() {
+    fun `large readings provide evidence while small readings remain ambiguous`() {
         val normalizer = CurrentNormalizer()
         // One low outlier among microamp readings must not flip the whole device to milliamps.
         normalizer.normalize(1_200_000, true)
@@ -85,6 +104,7 @@ class CurrentNormalizerTest {
         normalizer.normalize(900, true) // outlier
         normalizer.normalize(1_150_000, true)
         normalizer.normalize(1_100_000, true)
+        normalizer.normalize(1_050_000, true)
 
         assertThat(normalizer.detectedUnit).isEqualTo(CurrentUnit.MICROAMPS)
         assertThat(normalizer.hasUnitEvidence).isTrue()
@@ -131,13 +151,9 @@ class CurrentNormalizerTest {
     }
 
     @Test
-    fun `inverted milliamp device detects its sign once the unit is known`() {
-        val normalizer = CurrentNormalizer()
-        // A mA device that reports negative while charging: raw=-1500 is -1.5 A, not -1.5 mA. The
-        // sign-vote magnitude gate must be evaluated in mA, or on a mA device the raw magnitude
-        // (1500) never clears a microamp threshold, no sign vote is ever cast, and the charging
-        // accent never lights. A few samples are needed because the sign can only start voting once
-        // the unit has committed to milliamps.
+    fun `inverted milliamp device detects sign with an explicit unit override`() {
+        val normalizer = CurrentNormalizer(unitOverride = CurrentUnit.MILLIAMPS)
+        // Once the user selects mA, sign voting uses the converted milliamp magnitude.
         repeat(10) { normalizer.normalize(-1500, frameworkSaysCharging = true) }
 
         assertThat(normalizer.detectedUnit).isEqualTo(CurrentUnit.MILLIAMPS)

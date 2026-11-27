@@ -76,6 +76,7 @@ import kotlin.math.roundToLong
 fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val event by viewModel.events.collectAsStateWithLifecycle()
+    val exporting by viewModel.exporting.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -97,12 +98,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val activity = context as? Activity
     var notificationRequested by rememberSaveable { mutableStateOf(false) }
     val requestNotifications: () -> Unit = {
-        val shouldShowRationale = activity?.let {
+        val shouldShowRationale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity?.let {
             ActivityCompat.shouldShowRequestPermissionRationale(
                 it,
                 Manifest.permission.POST_NOTIFICATIONS,
             )
-        } ?: false
+        } ?: false else false
         when (
             notificationPermissionAction(
                 sdkInt = Build.VERSION.SDK_INT,
@@ -112,7 +113,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         ) {
             NotificationPermissionAction.REQUEST_RUNTIME -> {
                 notificationRequested = true
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
             }
 
             NotificationPermissionAction.OPEN_SETTINGS ->
@@ -599,11 +602,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             }
             item {
                 Row(Modifier.padding(vertical = 8.dp)) {
-                    OutlinedButton(onClick = { viewModel.export(ExportFormat.CSV) }) {
+                    OutlinedButton(enabled = !exporting, onClick = { viewModel.export(ExportFormat.CSV) }) {
                         Text(stringResource(R.string.settings_export_csv))
                     }
                     Spacer(Modifier.width(12.dp))
-                    OutlinedButton(onClick = { viewModel.export(ExportFormat.JSON) }) {
+                    OutlinedButton(enabled = !exporting, onClick = { viewModel.export(ExportFormat.JSON) }) {
                         Text(stringResource(R.string.settings_export_json))
                     }
                 }

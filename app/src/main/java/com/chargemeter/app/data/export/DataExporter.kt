@@ -12,6 +12,8 @@ import com.chargemeter.app.domain.repository.BatteryRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -54,6 +56,7 @@ class DataExporter @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: BatteryRepository,
 ) {
+    private val exportLock = Mutex()
 
     /**
      * Serialises every table to a single file and returns a shareable URI.
@@ -70,34 +73,27 @@ class DataExporter @Inject constructor(
      * cursor-backed DAO query, which is out of scope for this change; the streaming above already
      * eliminates the three redundant copies, which were the dominant term.
      */
-    suspend fun export(format: ExportFormat): ExportResult = withContext(Dispatchers.IO) {
-        val sessions = repository.allSessions()
-        val samples = repository.samplesSince(0L)
-        val health = repository.allHealthEstimates()
-        val daily = repository.allDailySummaries()
+    suspend fun export(format: ExportFormat): ExportResult = exportLock.withLock {
+        withContext(Dispatchers.IO) {
+            val sessions = repository.allSessions()
+            val samples = repository.samplesSince(0L)
+            val health = repository.allHealthEstimates()
+            val daily = repository.allDailySummaries()
 
-        val stamp = SimpleDateFormat(FILE_STAMP_PATTERN, Locale.US).format(Date())
-        val fileName = "chargemeter-export-$stamp.${format.extension}"
-
-        val dir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
-        // Clear previous exports so the cache does not accumulate copies the user never shared.
-        dir.listFiles()?.forEach { it.delete() }
-
-        val file = File(dir, fileName)
-        // bufferedWriter() defaults to UTF-8, matching the byte encoding the old writeText() produced.
-        file.bufferedWriter().use { writer ->
-            when (format) {
-                ExportFormat.CSV -> writeCsv(writer, sessions, samples, health, daily)
-                ExportFormat.JSON -> writeJson(writer, sessions, samples, health, daily)
+            val file = ExportFiles.write(File(context.cacheDir, EXPORT_DIR), format.extension) { writer ->
+                when (format) {
+                    ExportFormat.CSV -> writeCsv(writer, sessions, samples, health, daily)
+                    ExportFormat.JSON -> writeJson(writer, sessions, samples, health, daily)
+                }
             }
-        }
 
-        ExportResult(
-            uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file),
-            fileName = fileName,
-            sessionCount = sessions.size,
-            sampleCount = samples.size,
-        )
+            ExportResult(
+                uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file),
+                fileName = file.name,
+                sessionCount = sessions.size,
+                sampleCount = samples.size,
+            )
+        }
     }
 
     /** A share sheet intent with read permission granted for exactly this one URI. */
@@ -339,7 +335,6 @@ class DataExporter @Inject constructor(
 
     private companion object {
         const val EXPORT_DIR = "exports"
-        const val FILE_STAMP_PATTERN = "yyyyMMdd-HHmmss"
 
         /**
          * SimpleDateFormat is not thread-safe, and exports run on the IO dispatcher, so the

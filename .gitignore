@@ -1,0 +1,27 @@
+# Gradle/Kotlin caches and generated build output.
+.gradle/
+.kotlin/
+build/
+
+# Machine-specific SDK and IDE settings.
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Built applications and downloaded application bundles.
+*.apk
+*.aab
+*.xapk
+*.apks
+
+# Signing material and local secrets.
+*.keystore
+*.jks
+keystore.properties
+key.properties
+.env
+.env.*
+!.env.example
+*.pem
+*.key

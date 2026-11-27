@@ -134,12 +134,12 @@ fun OnboardingScreen(viewModel: OnboardingViewModel = hiltViewModel()) {
                         // at all -- notifications are only blocked at the channel/app level there),
                         // the sole working route is the app's notification settings. Firing the
                         // request in the denied state just silently does nothing.
-                        val shouldShowRationale = activity?.let {
+                        val shouldShowRationale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) activity?.let {
                             ActivityCompat.shouldShowRequestPermissionRationale(
                                 it,
                                 Manifest.permission.POST_NOTIFICATIONS,
                             )
-                        } ?: false
+                        } ?: false else false
                         when (
                             notificationPermissionAction(
                                 sdkInt = Build.VERSION.SDK_INT,
@@ -149,7 +149,9 @@ fun OnboardingScreen(viewModel: OnboardingViewModel = hiltViewModel()) {
                         ) {
                             NotificationPermissionAction.REQUEST_RUNTIME -> {
                                 notificationRequested = true
-                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
                             }
 
                             NotificationPermissionAction.OPEN_SETTINGS ->

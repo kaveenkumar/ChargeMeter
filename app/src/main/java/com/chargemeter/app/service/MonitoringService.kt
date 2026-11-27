@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import javax.inject.Inject
 
 /**
@@ -56,8 +58,7 @@ import javax.inject.Inject
  * is not `connectedDevice` (no external device), not `dataSync`, and not any other defined type.
  *
  * **Self-drain.** The single largest cost is the sampling interval, so the interval adapts: the
- * charging cadence (default 1 s) applies only while on external power, where our draw is irrelevant
- * because the charger is supplying it. Unplugged, we back off hard, to a default of 60 s.
+ * charging cadence (default 1 s) applies only while on external power, where the charger supplies power, although CPU activity still consumes energy and creates heat. Unplugged, we back off hard, to a default of 60 s.
  *
  * The gap between those two figures is deliberate and is not a compromise waiting to be split. This
  * loop is the *logging* path, not the display path: the always-on readout runs its own poller and
@@ -85,6 +86,9 @@ class MonitoringService : LifecycleService() {
     @Inject lateinit var sessionTracker: ChargingSessionTracker
     @Inject lateinit var alertManager: AlertManager
     @Inject lateinit var widgetUpdater: WidgetUpdater
+
+    private var samplingJob: Job? = null
+    private var stopping = false
 
     private var wakeLock: PowerManager.WakeLock? = null
 
@@ -209,7 +213,8 @@ class MonitoringService : LifecycleService() {
     }
 
     private fun startSampling() {
-        lifecycleScope.launch {
+        samplingJob = lifecycleScope.launch {
+            sessionTracker.onServiceStarting()
             repository.snapshotStream(intervalFlow).collect { snapshot ->
                 val settings = currentSettings ?: settingsRepository.current().also { currentSettings = it }
 
@@ -231,7 +236,7 @@ class MonitoringService : LifecycleService() {
 
     /**
      * Picks the sampling cadence from the charge state. Plugged in, we sample fast because the
-     * data is changing and the power is free; on battery, we back off hard.
+     * data is changing and external power is available; on battery, we back off hard.
      */
     private fun applyInterval(snapshot: BatterySnapshot, settings: AppSettings) {
         intervalFlow.value = settings.intervalFor(snapshot.isPlugged)
@@ -292,11 +297,9 @@ class MonitoringService : LifecycleService() {
             // the old early-return never replaced it. Re-posting every tick would be a needless
             // Binder round trip, so a flag makes it a one-shot.
             if (!minimalNotificationPosted) {
-                runCatching {
-                    NotificationManagerCompat.from(this)
-                        .notify(NotificationIds.ONGOING, buildMinimalNotification())
-                }
-                minimalNotificationPosted = true
+                minimalNotificationPosted = NotificationChannels.post(
+                    this, NotificationIds.ONGOING, buildMinimalNotification(),
+                )
             }
             return
         }
@@ -307,10 +310,7 @@ class MonitoringService : LifecycleService() {
         if (now - lastNotificationUpdateMs < throttle) return
         lastNotificationUpdateMs = now
 
-        runCatching {
-            NotificationManagerCompat.from(this)
-                .notify(NotificationIds.ONGOING, buildNotification(snapshot, settings))
-        }
+        NotificationChannels.post(this, NotificationIds.ONGOING, buildNotification(snapshot, settings))
     }
 
     private fun buildNotification(snapshot: BatterySnapshot, settings: AppSettings?): Notification {
@@ -406,7 +406,7 @@ class MonitoringService : LifecycleService() {
      */
     private fun startForegroundCompat(notification: Notification) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     NotificationIds.ONGOING,
                     notification,
@@ -422,7 +422,10 @@ class MonitoringService : LifecycleService() {
     }
 
     private fun stopMonitoring() {
+        if (stopping) return
+        stopping = true
         lifecycleScope.launch {
+            samplingJob?.cancelAndJoin()
             settingsRepository.setMonitoringEnabled(false)
             sessionTracker.onServiceStopping()
             stopSelf()
@@ -503,10 +506,7 @@ class MonitoringService : LifecycleService() {
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build()
-            runCatching {
-                NotificationManagerCompat.from(context)
-                    .notify(NotificationIds.MONITORING_START, notification)
-            }
+            NotificationChannels.post(context, NotificationIds.MONITORING_START, notification)
         }
 
         fun stop(context: Context) {

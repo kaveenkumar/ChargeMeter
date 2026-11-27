@@ -15,6 +15,8 @@ import com.chargemeter.app.domain.model.PlugType
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Owns the lifecycle of a charging session and the persistence of samples.
@@ -28,8 +30,7 @@ import kotlin.math.abs
  *  4. On close, derive a capacity/health estimate when the charge span was wide enough to support
  *     one.
  *
- * Single-threaded by contract: the monitoring service feeds it from one coroutine. It is not
- * synchronised and must not be shared across concurrent callers.
+ * Suspending mutations are serialized by a mutex: sampling cannot race an explicit stop.
  */
 @Singleton
 class ChargingSessionTracker @Inject constructor(
@@ -39,6 +40,7 @@ class ChargingSessionTracker @Inject constructor(
 ) {
 
     private val accumulator = EnergyAccumulator()
+    private val mutationLock = Mutex()
 
     // These are written from the sampling coroutine and read from the dashboard's collector on
     // another thread (liveSessionStats). @Volatile gives each read the latest value; the composite
@@ -53,9 +55,8 @@ class ChargingSessionTracker @Inject constructor(
 
     /**
      * Whether the energy integral covers the *whole* session. True for a session we opened and
-     * watched from the start; false when we adopted a row already in progress (service restarted
-     * mid-charge). A partial integral divided by the full percentage span produces a badly wrong
-     * health figure, so this gates that estimate -- see [closeSession].
+     * watched from the start of the observed segment. Unobserved gaps split segments rather than
+     * being treated as continuous measurements. Sensor gaps are tracked by the accumulator.
      */
     @Volatile private var sessionEnergyComplete: Boolean = false
 
@@ -75,8 +76,17 @@ class ChargingSessionTracker @Inject constructor(
      * @param screenOn whether the display is on, recorded per sample so discharge analysis can
      *   separate screen-on from screen-off drain.
      */
-    suspend fun onSnapshot(snapshot: BatterySnapshot, screenOn: Boolean) {
+    suspend fun onSnapshot(snapshot: BatterySnapshot, screenOn: Boolean) = mutationLock.withLock {
+        processSnapshot(snapshot, screenOn)
+    }
+
+    private suspend fun processSnapshot(snapshot: BatterySnapshot, screenOn: Boolean) {
         val prev = previous
+        if (prev == null) {
+            // With no uninterrupted observation, never silently join separate physical charges.
+            // Close abandoned rows at their last recorded sample; begin a new observed segment.
+            sessionDao.closeStaleSessions(Long.MAX_VALUE)
+        }
         previous = snapshot
 
         val wasPlugged = prev?.isPlugged ?: false
@@ -85,11 +95,8 @@ class ChargingSessionTracker @Inject constructor(
         // Edge detection on the plug state rather than the charge status: status flips to FULL
         // mid-session, and treating that as an unplug would truncate every complete charge.
         when {
-            !wasPlugged && isPlugged -> openSession(snapshot)
-            wasPlugged && !isPlugged -> closeSession(snapshot)
-            // First-ever sample while already plugged in (app installed or service started
-            // mid-charge). Adopt the existing charge rather than ignoring it entirely.
-            prev == null && isPlugged -> openSession(snapshot)
+            isPlugged && activeSessionId == null -> openSession(snapshot)
+            wasPlugged && !isPlugged -> closeSession(snapshot, screenOn)
         }
 
         if (activeSessionId != null) {
@@ -105,47 +112,40 @@ class ChargingSessionTracker @Inject constructor(
         }
     }
 
+    /** A restarted service has no proof that the charger stayed connected while absent. */
+    suspend fun onServiceStarting() = mutationLock.withLock {
+        previous = null
+        activeSessionId = null
+        accumulator.reset()
+        lastPersistedTs = 0L
+    }
+
     /**
      * Called when the service stops while a session is open. We finalise with the data we have
      * rather than leaving a dangling row, since the alternative is a session that looks like it
      * is still charging forever.
      */
-    suspend fun onServiceStopping() {
-        val snapshot = previous ?: return
-        if (activeSessionId != null) closeSession(snapshot)
+    suspend fun onServiceStopping() = mutationLock.withLock {
+        previous?.let { if (activeSessionId != null) closeSession(it, screenOn = false) }
+        previous = null
+        activeSessionId = null
+        accumulator.reset()
+        lastPersistedTs = 0L
     }
 
     private suspend fun openSession(snapshot: BatterySnapshot) {
-        // Adopt an already-open row if one exists (service restart mid-charge) instead of
-        // creating a duplicate that would split one physical charge across two records.
-        val existing = sessionDao.getOpenSession()
-        if (existing != null) {
-            activeSessionId = existing.id
-            sessionStartPct = existing.startPct
-            sessionStartTs = existing.startTs
-            sessionStartCounterMah = existing.startChargeCounterMah
-            // Adopted mid-charge: our integral will only ever cover from here to the end, but the
-            // row's startPct/startTs are the real ones from before we were running. The integral is
-            // therefore partial against the full span, so it must not feed the health estimate
-            // unless the coulomb counter can supply a full-span delta instead (see closeSession).
-            sessionEnergyComplete = false
-            Log.d(TAG, "Adopted open session ${existing.id}")
-        } else {
-            val entity = ChargingSessionEntity(
-                startTs = snapshot.timestamp,
-                startPct = snapshot.levelPct,
-                chargeType = snapshot.plugged.name,
-                startChargeCounterMah = snapshot.chargeCounterMah,
-            )
-            val id = sessionDao.insert(entity)
-            activeSessionId = id
-            sessionStartPct = snapshot.levelPct
-            sessionStartTs = snapshot.timestamp
-            sessionStartCounterMah = snapshot.chargeCounterMah
-            // We saw this charge from the start, so the integral spans the whole session.
-            sessionEnergyComplete = true
-            Log.d(TAG, "Opened session $id at ${snapshot.levelPct}%")
-        }
+        val id = sessionDao.insert(ChargingSessionEntity(
+            startTs = snapshot.timestamp,
+            startPct = snapshot.levelPct,
+            chargeType = snapshot.plugged.name,
+            startChargeCounterMah = snapshot.chargeCounterMah,
+        ))
+        activeSessionId = id
+        sessionStartPct = snapshot.levelPct
+        sessionStartTs = snapshot.timestamp
+        sessionStartCounterMah = snapshot.chargeCounterMah
+        // Complete only for this observed segment, not an unobserved physical plug-in time.
+        sessionEnergyComplete = true
         accumulator.reset()
         maxTempC = snapshot.temperatureC
         lastPersistedTs = 0L
@@ -153,7 +153,7 @@ class ChargingSessionTracker @Inject constructor(
         lastPersistedLevelPct = -1
     }
 
-    private suspend fun closeSession(snapshot: BatterySnapshot) {
+    private suspend fun closeSession(snapshot: BatterySnapshot, screenOn: Boolean) {
         val id = activeSessionId ?: return
         val session = sessionDao.getById(id)
         if (session == null) {
@@ -171,15 +171,13 @@ class ChargingSessionTracker @Inject constructor(
         }
         val energy = accumulator.snapshot()
 
-        // The integral is trustworthy as a session total only when it spanned the whole session.
-        // The counter delta always does (it reads the row's original start counter), so it makes an
-        // adopted session's energy complete again. When neither holds -- adopted mid-charge on a
-        // device with no counter -- we record no energy rather than a partial figure that would read
-        // as the whole charge and, worse, feed a halved health estimate.
-        val energyComplete = counterDelta != null || sessionEnergyComplete
-        val integratedMah = energy.mahAccumulated.toFloat()
-        val energyMah = counterDelta ?: integratedMah.takeIf { it > 0f && energyComplete }
-        val energyWh = energy.whAccumulated.toFloat().takeIf { it > 0f && energyComplete }
+        // A counter delta measures mAh only. It cannot fill missing voltage/power history.
+        val energyMah = counterDelta ?: energy.mahAccumulated.toFloat().takeIf {
+            it > 0f && sessionEnergyComplete && energy.currentComplete
+        }
+        val energyWh = energy.whAccumulated.toFloat().takeIf {
+            it > 0f && sessionEnergyComplete && energy.powerComplete
+        }
 
         val updated = session.copy(
             endTs = snapshot.timestamp,
@@ -197,7 +195,7 @@ class ChargingSessionTracker @Inject constructor(
 
         // Always persist a final sample so the session's graph reaches its true end point rather
         // than stopping at whatever the last downsampled row happened to be.
-        persistSample(snapshot, screenOn = false, force = true)
+        persistSample(snapshot, screenOn = screenOn, force = true)
 
         recordHealthEstimate(updated, energyMah, snapshot)
 
@@ -299,8 +297,10 @@ class ChargingSessionTracker @Inject constructor(
             sessionId = id,
             startTs = sessionStartTs,
             startPct = sessionStartPct,
-            energyAddedMah = energy.mahAccumulated.toFloat().coerceAtLeast(0f),
-            energyAddedWh = energy.whAccumulated.toFloat().coerceAtLeast(0f),
+            energyAddedMah = energy.mahAccumulated.toFloat().coerceAtLeast(0f)
+                .takeIf { sessionEnergyComplete && energy.currentComplete },
+            energyAddedWh = energy.whAccumulated.toFloat().coerceAtLeast(0f)
+                .takeIf { sessionEnergyComplete && energy.powerComplete },
             avgCurrentMa = energy.averageCurrentMa,
             peakCurrentMa = energy.peakCurrentMa,
             avgPowerW = energy.averagePowerW,
@@ -328,8 +328,8 @@ data class LiveSessionStats(
     val sessionId: Long,
     val startTs: Long,
     val startPct: Int,
-    val energyAddedMah: Float,
-    val energyAddedWh: Float,
+    val energyAddedMah: Float?,
+    val energyAddedWh: Float?,
     val avgCurrentMa: Float,
     val peakCurrentMa: Float,
     val avgPowerW: Float,

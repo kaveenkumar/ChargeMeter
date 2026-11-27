@@ -1,5 +1,10 @@
 package com.chargemeter.app.notification
 
+import android.Manifest
+import android.app.Notification
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -107,6 +112,22 @@ object NotificationChannels {
             },
         )
         manager.createNotificationChannels(channels)
+    }
+
+    /** Optional notifications respect denial; foreground-service promotion remains separate. */
+    fun post(context: Context, id: Int, notification: Notification): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return false
+        return try {
+            val manager = NotificationManagerCompat.from(context)
+            if (!manager.areNotificationsEnabled()) return false
+            manager.notify(id, notification)
+            true
+        } catch (_: SecurityException) {
+            false // Permission may have been revoked after the check.
+        }
     }
 
     /** True if the user has not blocked notifications outright. */
